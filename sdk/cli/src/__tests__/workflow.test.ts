@@ -42,7 +42,8 @@ describe('unified release upload', () => {
         const bytes = gunzipSync(Buffer.from(await file.arrayBuffer()))
         const kind = String(form.get('kind'))
         if (kind === 'srcbundle') expect(inspectSourceArchive(bytes, 'app@1+7').files).toEqual(['src/a.ts'])
-        uploaded.push({ kind, name: file.name.replace(/\.gz$/, ''), usable: true, contentHash: createHash('sha256').update(bytes).digest('hex') })
+        const contentHash = createHash('sha256').update(bytes).digest('hex')
+        uploaded.push({ kind, name: file.name.replace(/\.gz$/, ''), usable: true, contentHash, storageVerification: { integrity: 'verified', actualContentHash: contentHash, actualSizeBytes: bytes.length, usable: true } })
         return reply({ id: String(uploaded.length), usable: true }, 201)
       }
       return reply({ release: 'app@1+7', known: uploaded.length > 0, artifacts: uploaded,
@@ -134,4 +135,43 @@ test('matching project is verified before artifact compatibility and upload', as
   expect(await runWorkflow('doctor', ['--config', path])).toBe(0)
   expect(calls[0]).toBe('https://upload.test/api/project')
   expect(calls).toHaveLength(2)
+})
+
+
+test('verification fails closed for stale metadata and corrupted or missing stored bytes', async () => {
+  writeFileSync(join(root, 'mapping.txt'), 'A -> a:\n')
+  const plan = prepareUploadPlan(config({ mapping: ['mapping.txt'] }))
+  const file = plan.files[0]!
+  const row = { kind: file.kind, name: file.name, contentHash: file.hash, usable: true }
+  for (const storageVerification of [undefined,
+    { integrity: 'mismatch', actualContentHash: file.hash, actualSizeBytes: 0, usable: true },
+    { integrity: 'unavailable' },
+    { integrity: 'verified', actualContentHash: 'wrong', actualSizeBytes: file.bytes, usable: true },
+  ]) {
+    globalThis.fetch = (async url => {
+      expect(String(url)).toEndWith('?verify=true')
+      return reply({ known: true, release: plan.release, artifacts: [{ ...row, storageVerification }] })
+    }) as typeof fetch
+    expect((await verifyUploadPlan(plan, 't'))[0]).toContain('stored bytes not verified')
+  }
+})
+
+
+test('strict upload preserves HTTP failure details even when verification also fails', async () => {
+  writeFileSync(join(root, 'mapping.txt'), 'A -> a:\n')
+  const path = config({ mapping: ['mapping.txt'] })
+  let posted = false
+  globalThis.fetch = (async (_url, init) => {
+    if (init?.method === 'POST') { posted = true; return reply({ error: 'upstream unavailable' }, 502) }
+    if (posted) return reply({ error: 'verification unavailable' }, 503)
+    return reply({ known: false, release: 'app@1+7', artifacts: [] })
+  }) as typeof fetch
+  const originalError = console.error, messages: string[] = []
+  console.error = (...args) => { messages.push(args.join(' ')) }
+  try { expect(await runWorkflow('upload', ['--config', path, '--strict'])).toBe(1) }
+  finally { console.error = originalError }
+  expect(messages.join('\n')).toContain('mapping.txt: 502')
+  expect(messages.join('\n')).toContain('upstream unavailable')
+  expect(messages.join('\n')).toContain('verification request failed: 503')
+  expect(messages.join('\n')).not.toContain('api-test')
 })

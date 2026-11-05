@@ -20,7 +20,7 @@
 // readable. It does not re-group them.
 export async function fetchArtifacts(opts) {
     const url = `${opts.apiUrl.replace(/\/+$/, '')}/v1/releases/` +
-        `${encodeURIComponent(opts.release)}/artifacts`;
+        `${encodeURIComponent(opts.release)}/artifacts${opts.verify ? "?verify=true" : ""}`;
     const resp = await fetch(url, {
         headers: { Authorization: `Bearer ${opts.token}` },
     });

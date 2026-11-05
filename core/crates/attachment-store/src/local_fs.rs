@@ -1,10 +1,15 @@
 //! [`LocalFsBlobStore`] — directory tree with 2-char prefix fanout.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use tokio::io::AsyncWriteExt;
 
 use crate::error::{BlobError, BlobResult};
 use crate::hash::BlobHash;
 use crate::store::BlobStore;
+
+static WRITE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// Local-filesystem-backed blob store.
 ///
@@ -76,6 +81,19 @@ impl LocalFsBlobStore {
         // hex is exactly 64 chars; split at 2.
         self.root.join(&hex[..2]).join(format!("{}.bin", &hex[2..]))
     }
+
+    #[cfg(unix)]
+    async fn sync_directories(&self, dir: &Path) -> BlobResult<()> {
+        for directory in [dir, self.root.as_path()] {
+            let handle = tokio::fs::File::open(directory).await.map_err(|e| {
+                BlobError::backend(format!("open directory {}", directory.display()), e)
+            })?;
+            handle.sync_all().await.map_err(|e| {
+                BlobError::backend(format!("sync directory {}", directory.display()), e)
+            })?;
+        }
+        Ok(())
+    }
 }
 
 impl BlobStore for LocalFsBlobStore {
@@ -87,18 +105,71 @@ impl BlobStore for LocalFsBlobStore {
         })?;
 
         let final_path = self.path_for(&hash);
-        // Skip the write if it's already on disk (idempotency).
-        if tokio::fs::try_exists(&final_path).await.unwrap_or(false) {
-            return Ok(hash);
+        // A repeated upload must repair an incomplete or corrupted blob, not
+        // claim success merely because the content-addressed path exists.
+        match tokio::fs::read(&final_path).await {
+            Ok(existing) if BlobHash::of(&existing) == hash => {
+                // Another writer may have renamed this file but not synced its
+                // directory yet. Deduplication must keep the durability promise.
+                let file = tokio::fs::File::open(&final_path).await.map_err(|e| {
+                    BlobError::backend(format!("open existing {}", final_path.display()), e)
+                })?;
+                file.sync_all().await.map_err(|e| {
+                    BlobError::backend(format!("sync existing {}", final_path.display()), e)
+                })?;
+                #[cfg(unix)]
+                self.sync_directories(&dir).await?;
+                return Ok(hash);
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(BlobError::backend(
+                    format!("read existing blob {}", final_path.display()),
+                    error,
+                ));
+            }
         }
 
-        // tmp -> rename so crashed writes don't leave a partial
-        // blob visible to get(). Use the hash + ".tmp" suffix so
-        // concurrent writes of the same blob don't collide.
-        let tmp_path = final_path.with_extension("bin.tmp");
-        tokio::fs::write(&tmp_path, bytes)
-            .await
-            .map_err(|e| BlobError::backend(format!("write tmp {}", tmp_path.display()), e))?;
+        // Each writer owns its temporary inode. A shared <hash>.tmp lets a
+        // concurrent writer truncate an inode another writer just published.
+        let (tmp_path, mut file) = loop {
+            let sequence = WRITE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let path = dir.join(format!(
+                "{}.{}.{sequence}.bin.tmp",
+                hash.to_hex(),
+                std::process::id()
+            ));
+            match tokio::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .await
+            {
+                Ok(file) => break (path, file),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => {
+                    return Err(BlobError::backend(
+                        format!("create tmp {}", path.display()),
+                        error,
+                    ));
+                }
+            }
+        };
+        let written = async {
+            file.write_all(bytes).await?;
+            file.flush().await?;
+            file.sync_all().await
+        }
+        .await;
+        drop(file);
+        if let Err(error) = written {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            return Err(BlobError::backend(
+                format!("write tmp {}", tmp_path.display()),
+                error,
+            ));
+        }
         if let Err(e) = tokio::fs::rename(&tmp_path, &final_path).await {
             // Best-effort cleanup of the tmp.
             let _ = tokio::fs::remove_file(&tmp_path).await;
@@ -107,6 +178,10 @@ impl BlobStore for LocalFsBlobStore {
                 e,
             ));
         }
+        // Renaming is atomic, but without syncing both the data and directory
+        // a machine restart can leave a committed DB reference to an empty file.
+        #[cfg(unix)]
+        self.sync_directories(&dir).await?;
         Ok(hash)
     }
 

@@ -80,6 +80,53 @@ async fn put_is_idempotent_same_bytes_same_hash() {
 }
 
 #[tokio::test]
+async fn repeated_upload_repairs_truncated_and_same_size_corruption() {
+    let (dir, store) = store().await;
+    let bytes = b"original";
+    let hash = store.put(bytes).await.unwrap();
+    let hex = hash.to_hex();
+    let path = dir
+        .path()
+        .join(&hex[..2])
+        .join(format!("{}.bin", &hex[2..]));
+    for damaged in [&b""[..], &b"modified"[..]] {
+        tokio::fs::write(&path, damaged).await.unwrap();
+        assert!(matches!(
+            store.get_verified(&hash).await,
+            Err(BlobError::HashMismatch)
+        ));
+        assert_eq!(store.put(bytes).await.unwrap(), hash);
+        assert_eq!(store.get_verified(&hash).await.unwrap(), bytes);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_identical_uploads_all_publish_complete_content() {
+    use std::sync::Arc;
+    let (_dir, store) = store().await;
+    let store = Arc::new(store);
+    let bytes = Arc::new(vec![0x5a; 4 * 1024 * 1024]);
+    let expected = BlobHash::of(&bytes);
+    let barrier = Arc::new(tokio::sync::Barrier::new(16));
+    let mut writers = Vec::new();
+    for _ in 0..16 {
+        let (store, bytes, barrier) =
+            (Arc::clone(&store), Arc::clone(&bytes), Arc::clone(&barrier));
+        writers.push(tokio::spawn(async move {
+            barrier.wait().await;
+            let hash = store.put(&bytes).await.unwrap();
+            assert_eq!(store.get_verified(&hash).await.unwrap(), *bytes);
+            hash
+        }));
+    }
+    for writer in writers {
+        assert_eq!(writer.await.unwrap(), expected);
+    }
+    assert_eq!(store.get_verified(&expected).await.unwrap(), *bytes);
+    assert_eq!(store.list().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn fanout_path_layout() {
     let (dir, store) = store().await;
     let hash = store.put(b"layout-check").await.unwrap();

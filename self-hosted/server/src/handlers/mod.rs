@@ -44,6 +44,9 @@ mod instance_reset;
 mod instance_upload;
 mod instruments;
 mod integrations;
+mod issue_watch;
+#[cfg(all(test, feature = "issue-feed-tests"))]
+mod issue_watch_tests;
 mod issues;
 mod jobs;
 mod metrics_prom;
@@ -658,7 +661,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/apps", get(api::apps))
         .route("/api/web/performance", get(web_performance::api_summary))
         .route("/api/issues", get(api::list))
+        .route("/api/issues/watch", get(issue_watch::watch))
         .route("/api/issues/{issue_id}/bundle", get(api::bundle))
+        .route(
+            "/api/issues/{issue_id}/attachments/{att_ref}",
+            get(api::attachment),
+        )
         .route("/api/issues/{issue_id}/notes", post(api::add_note))
         .route("/api/issues/{issue_id}/resolve", post(api::resolve))
         .route("/api/probes:sync", post(api::probes_sync))
@@ -670,6 +678,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             api_token_store,
             bearer_middleware,
         ))
+        .layer(axum_middleware::map_response(api::no_store))
         .with_state(state.clone());
 
     Router::new()

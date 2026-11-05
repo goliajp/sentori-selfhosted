@@ -7,7 +7,7 @@ export function checkCompatibility(result, sourceZip) {
     if (info === undefined) {
         if (sourceZip)
             throw new Error('This server does not advertise source ZIP support. No files were uploaded. Upgrade the Sentori server to a build advertising artifact protocol 1 and sourceBundleFormats: ["zip"], then run sentori doctor. Existing CLI 1.5 pipelines may continue using legacy JSON sources.');
-        return 'Legacy artifact API: server capabilities are not advertised. Source maps, dSYM and mapping uploads remain available; verification still requires matching SHA-256 bytes and usable: true.';
+        return 'Legacy artifact API: server capabilities are not advertised. Source maps, dSYM and mapping uploads remain available; verification requires a server that supplies fresh storageVerification proof; inventory metadata alone cannot pass.';
     }
     if (!info || typeof info.serverVersion !== 'string' || info.artifactProtocol !== 1
         || !Array.isArray(info.sourceBundleFormats) || !Array.isArray(info.verification)

@@ -85,6 +85,9 @@ pub async fn restore(
     )))
     .execute(&mut *tx)
     .await?;
+    sqlx::query("SET LOCAL sentori.restore_issue_feed='on'")
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("SET LOCAL sentori.offline_recovery='on'")
         .execute(&mut *tx)
         .await?;
@@ -220,6 +223,8 @@ pub async fn restore(
             .context("remove this operation's uncommitted blob directory")?;
         return Err(error);
     }
+    sqlx::query("SELECT setval(pg_get_serial_sequence('issue_feed_pending', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM issue_feed_pending")
+        .execute(&mut *tx).await?;
     // A commit transport failure can be ambiguous. Preserve blobs in that case
     // so a committed database can never be left pointing to deleted content.
     tx.commit().await.context(

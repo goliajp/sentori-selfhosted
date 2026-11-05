@@ -31,6 +31,7 @@ export type ArtifactRow = {
    *  the check existed — "never looked at", not "looked at and
    *  fine". `false` means it stored and will symbolicate nothing. */
   usable?: boolean | null
+  storageVerification?: { integrity: string; actualContentHash?: string; actualSizeBytes?: number; usable?: boolean | null }
 }
 
 export type ArtifactsResponse = {
@@ -55,10 +56,11 @@ export async function fetchArtifacts(opts: {
   apiUrl: string
   release: string
   token: string
+  verify?: boolean
 }): Promise<ArtifactsResponse> {
   const url =
     `${opts.apiUrl.replace(/\/+$/, '')}/v1/releases/` +
-    `${encodeURIComponent(opts.release)}/artifacts`
+    `${encodeURIComponent(opts.release)}/artifacts${opts.verify ? "?verify=true" : ""}`
   const resp = await fetch(url, {
     headers: { Authorization: `Bearer ${opts.token}` },
   })

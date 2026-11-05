@@ -7,7 +7,7 @@ machine and does not add runtime work to the application.
 
 ## Install the correct version
 
-This guide requires **CLI 1.8.0**. Check registry availability before updating
+This guide requires **CLI 1.9.0**. Check registry availability before updating
 your build pipeline. The older 1.5.0 package has only the
 `sentori-cli` executable and does not have `init`, `doctor`, `upload all`, ZIP
 packaging or exact-file `verify`. Do not install 1.5.0 and run this guide's commands.
@@ -16,17 +16,17 @@ Use Node **18.17 or newer**; use a maintained Node release for CI. Pin the CLI a
 development dependency and commit the package lock:
 
 ```sh
-npm view @goliapkg/sentori-cli@1.8.0 version
-npm install --save-dev --save-exact @goliapkg/sentori-cli@1.8.0
+npm view @goliapkg/sentori-cli@1.9.0 version
+npm install --save-dev --save-exact @goliapkg/sentori-cli@1.9.0
 npx --no-install sentori --version
 ```
 
-The last command must print `sentori 1.8.0`. If npm cannot find that version, use
+The last command must print `sentori 1.9.0`. If npm cannot find that version, use
 the tested package supplied by the Sentori team, without assuming `latest` has
 these features:
 
 ```sh
-npm install --save-dev --save-exact /absolute/path/goliapkg-sentori-cli-1.8.0.tgz
+npm install --save-dev --save-exact /absolute/path/goliapkg-sentori-cli-1.9.0.tgz
 npx --no-install sentori --version
 ```
 
@@ -49,7 +49,7 @@ package if the local executable is missing. The server maintenance binary
 
 | Value | Meaning |
 | --- | --- |
-| CLI `1.8.0` | Build-tool package version, shown by `sentori --version` |
+| CLI `1.9.0` | Build-tool package version, shown by `sentori --version` |
 | Server version | Running server binary, reported by `sentori doctor` |
 | SDK version | Independently versioned app library; it need not equal the CLI or server |
 | Config `version: 1` | Upload configuration schema, not a product version |
@@ -277,7 +277,7 @@ Native tooling. A Metro map alone does not resolve Hermes bytecode offsets.
 
 | Result | Action |
 | --- | --- |
-| No `sentori` binary / unknown `init` | Check the installed package version; use 1.8.0 or its supplied tarball, with `npx --no-install` |
+| No `sentori` binary / unknown `init` | Check the installed package version; use 1.9.0 or its supplied tarball, with `npx --no-install` |
 | `doctor` rejects ZIP capability | Upgrade/deploy the compatible server; CLI installation cannot enable server support |
 | 401 / `admin_token_required` | Use an API-scope token for the correct project and instance |
 | Local file missing | Build first; resolve paths relative to the configuration file |
@@ -356,3 +356,46 @@ Issue lists use offset pagination: `--limit` accepts 1–200 (default 50), and
 until it is null. These metadata fields and offset support require a server
 with API pagination support. Ordering reflects live impact, so rows can move
 between pages while new events arrive; this is not a snapshot export.
+
+## Issue automation (MCP)
+
+
+```sh
+npx --no-install sentori mcp serve --api-url "$SENTORI_API_URL" --token "$SENTORI_TOKEN"
+```
+
+Then point a MCP-compatible agent (Claude Code config / Cursor / etc.)
+at the spawned stdio server. Use a project `api`-scope token; an SDK ingest
+token cannot read issues.
+
+- `sentori_issue_watch`: durable changes with resumable `cursor`, bounded
+  `limit` and long polling through `waitSeconds` (0–25).
+- `sentori_issue_read`: structured evidence, including missing context,
+  activity and authenticated attachment links.
+- `sentori_issue_bundle`: preserves its Markdown default; also accepts
+  `format: "json"`.
+- `sentori_issue_attachment`: read screenshot images or text/JSON diagnostics
+  from the bundle, with a 1 MiB inline limit.
+- `sentori_issue_list`, `sentori_issue_note`, `sentori_issue_resolve`: ranked
+  triage and investigation/fix writeback.
+
+Persist `nextCursor` only after durably enqueueing the page. An empty page
+is a heartbeat; keep watching. Deduplicate replayed changes by cursor and
+fetch the current bundle before acting. Watch is a change feed, not an
+exclusive work queue. JSON results include MCP `structuredContent`.
+
+The same interfaces work directly over HTTP with bearer authentication,
+without MCP or a browser. See the [machine consumption contract](protocol.md#machine-issue-consumption-read-and-watch)
+for replay, errors, evidence limits, and the consumer checkpoint rules.
+
+→ Full reference: `sentori-cli --help`
+→ Recipes: [sentori.golia.jp/docs/recipes/sourcemap-upload](https://sentori.golia.jp/docs/recipes/sourcemap-upload)
+
+
+`sentori verify` and the verification after `sentori upload all` require server
+5.3.0 or newer. They request `GET /v1/releases/{release}/artifacts?verify=true`,
+which rereads stored blobs, compares their SHA256 and byte size, and repeats
+format validation. Inventory metadata alone cannot pass verification. Missing,
+truncated or changed blobs fail verification; rerunning the upload repairs a
+corrupt blob from the original bytes. Verification describes storage at the
+moment of the check and does not prove that an event matches this build.
