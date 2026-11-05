@@ -15,6 +15,9 @@
 // a route rendering its empty state for lack of a mock is the most
 // convincing way to miss a bug.
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+
+const serverVersion = readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();
 
 const now = Date.now();
 const iso = (ms) => new Date(now - ms).toISOString();
@@ -526,7 +529,36 @@ function wireframeNdjson() {
 }
 
 // ── everything else, one entry per GET the dashboard makes ──
+// Match the real self-hosted discovery contracts. Unknown requests still fail
+// the sweep; these responses only supply fields the server already returns.
+const capability = (supported, configured, allowed) => ({
+  supported, configured, allowed: supported && configured && allowed,
+  reason: !supported ? 'not_implemented' : !configured ? 'not_configured' : !allowed ? 'owner_required' : null,
+});
+const capabilities = Object.fromEntries([
+  ...['projects.read', 'issues', 'releases', 'jobs', 'instruments', 'push', 'tokens',
+    'projects.manage', 'members.manage', 'audit', 'instance.configure',
+    'instance.healthcheck', 'instance.read', 'tasks', 'inbox', 'monitors', 'integrations']
+    .map(name => [name, capability(true, true, true)]),
+  ...['instance.backup', 'instance.reset', 'cloud.migrate']
+    .map(name => [name, capability(true, false, true)]),
+  ...['instance.restore', 'cloud.billing', 'auth.oauth', 'auth.saml']
+    .map(name => [name, capability(false, false, false)]),
+]);
+
 const EXACT = {
+  '/auth/config': { mode: 'password' },
+  '/admin/api/system': {
+    apiVersion: 1, serverVersion, deployment: 'self-hosted', operatorName: null, capabilities,
+  },
+  '/admin/api/instance': {
+    id: '019e358a-0000-7000-8000-000000000001', name: 'Sentori preview',
+    generation: 1, version: 1, operatingMode: 'normal', restoredFrom: null,
+    restoredSourceId: null, restoredAt: null, initializedAt: iso(86_400_000 * 90),
+    lastCheck: null, checkedAt: null, origin: 'http://localhost:5599',
+    configurationSource: { name: 'database', origin: 'environment', owner: 'environment' },
+    serverVersion,
+  },
   '/healthz': {
     status: 'ok',
     db: 'ok',
@@ -726,6 +758,18 @@ const instruments = {
 };
 
 const SUFFIX = [
+  [
+    /\/admin\/api\/projects\/[0-9a-f-]+\/apps$/,
+    (path) => ({ apps: [{
+      id: '019e358a-0000-7000-8000-000000000002', projectId: path.split('/')[4],
+      platform: 'ios', kind: 'mobile', identifier: 'jp.example.insight', name: 'Insight iOS',
+      identitySource: 'configured', repositoryUrl: null, version: 1,
+      createdAt: iso(86_400_000 * 30), lastEventAt: iso(t0), lastSessionAt: iso(t0),
+      events24h: 1247, errors24h: 7, releaseCount: 2,
+      latestRelease: { id: 'rl1', name: 'myapp@1.2.3+456', createdAt: iso(86_400_000) },
+      artifactSummary: [{ kind: 'sourcemap', count: 1, usable: true, broken: false, unchecked: false }],
+    }] }),
+  ],
   [/\/projects\/[^/]+\/instruments$/, () => instruments],
   [/\/projects\/[^/]+\/health$/, () => health],
   [/\/projects\/[^/]+\/environments$/, () => ({ environments: ['production', 'staging', 'development'] })],
@@ -1068,7 +1112,9 @@ const SUFFIX = [
     (p) => {
       const id = p.split('/').pop();
       const found = issues.find((i) => i.id === id) ?? issues[0];
-      return { ...found, activity, releases: issueReleases };
+      return { ...found, activity, releases: issueReleases,
+        assignees: EXACT['/admin/api/users'].users.map(({ id, email, displayName }) => ({ id, email, displayName })),
+      };
     },
   ],
   [/\/issues$/, () => ({ issues, total: issues.length, limit: 50, offset: 0, nextOffset: null, summary: {events: issues.reduce((n,item)=>n+item.eventCount,0), open: issues.filter(item=>item.status==='open').length, regressed: 0, releases: 2} })],

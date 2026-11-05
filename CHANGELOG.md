@@ -1,5 +1,14 @@
 # Sentori CHANGELOG
 
+## 5.3.0
+
+- Add durable project issue watch and structured evidence/attachment APIs for self-hosted and Cloud workspaces.
+- Add MCP read, watch, and diagnostic attachment tools with cancellation, bounds and explicit errors.
+- Preserve issue-feed checkpoints in authenticated recovery snapshots; generate destination changes on project import.
+- Preserve the 5.2.3 production fix for Mach-O preferred image bases.
+- Isolate concurrent blob writes, sync blob data and directory entries before committing references, and repair corrupted content when the original file is uploaded again.
+- Verify stored artifact bytes, sizes and formats on explicit verification requests; CLI verification rejects inventory-only responses and preserves upload errors when later verification also fails.
+
 ## 5.2.1 — 2026-10-25
 
 - Record trusted request source IPs in Cloud and data-plane audit events, including successful and failed authentication, reset and password-change operations. Forwarded addresses are accepted only from explicitly configured proxy peers.

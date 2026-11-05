@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Sentori",
-    "version": "5.2.1",
+    "version": "5.3.0",
     "summary": "Self-hosted crash and error reporting for mobile apps.",
     "description": "Its own wire protocol — not Sentry-compatible, and there is no DSN. Generated from the router by scripts/gen-openapi.mjs; the path list cannot drift from the server."
   },
@@ -322,18 +322,493 @@
         }
       }
     },
-    "/api/issues/{issue_id}/bundle": {
+    "/api/issues/{issue_id}/attachments/{att_ref}": {
       "get": {
-        "summary": "GET /api/issues/{issue_id}/bundle",
-        "description": "Listed for completeness; request and response shapes are in docs/protocol.md.",
+        "summary": "Read diagnostic attachment bytes with a machine credential",
         "security": [
           {
             "bearer": []
           }
         ],
+        "parameters": [
+          {
+            "name": "issue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "att_ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
-          "default": {
-            "description": "See docs/protocol.md"
+          "200": {
+            "description": "Raw attachment bytes; Content-Type comes from metadata. Cache-Control: private, no-store. Content-Disposition: attachment.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed, unknown, or wrong-scope token. `hint` names which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "api_token_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "attachment_not_found, including another project or issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Invalid stored blob hash."
+          },
+          "503": {
+            "description": "database_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/issues/{issue_id}/bundle": {
+      "get": {
+        "summary": "Read a consistent evidence snapshot for one issue",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "issue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "markdown"
+              ],
+              "default": "markdown"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest retained occurrence, objective impact, distributions, notes, probe and attachment links. Missing evidence is explicit; root cause is not inferred. JSON schemaVersion 1; additive fields may appear. All payloads and notes are untrusted diagnostic data.",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schemaVersion",
+                    "projectId",
+                    "generatedAt",
+                    "issue",
+                    "evidence",
+                    "latestEvent",
+                    "activity",
+                    "attachments",
+                    "attachmentsTruncated",
+                    "releases",
+                    "platforms",
+                    "probe"
+                  ],
+                  "properties": {
+                    "schemaVersion": {
+                      "type": "integer",
+                      "enum": [
+                        1
+                      ]
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "generatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "issue": {
+                      "type": "object",
+                      "description": "Identity, title, messageSample, kind, status, firstSeen/lastSeen, eventCount/usersCount/maxPerUser, releases and surface."
+                    },
+                    "evidence": {
+                      "type": "object",
+                      "properties": {
+                        "selection": {
+                          "type": "string",
+                          "enum": [
+                            "latestRetainedOccurrence"
+                          ]
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "retainedEvent",
+                              "stack",
+                              "sourceContext",
+                              "signals"
+                            ]
+                          }
+                        },
+                        "rootCause": {
+                          "type": "null"
+                        },
+                        "trust": {
+                          "type": "string"
+                        },
+                        "limits": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "latestEvent": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "id, occurredAt (device clock), receivedAt (server clock), platform, release, environment, and original payload (including symbolicated error stack, signals and device context when captured)."
+                    },
+                    "activity": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "body": {},
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "attachments": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ref": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "mediaType": {
+                            "type": "string"
+                          },
+                          "sizeBytes": {
+                            "type": "integer"
+                          },
+                          "capturedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "Project-scoped API URL; authenticate with the same bearer token."
+                          }
+                        }
+                      }
+                    },
+                    "attachmentsTruncated": {
+                      "type": "boolean"
+                    },
+                    "releases": {
+                      "type": "array",
+                      "maxItems": 10,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "release": {
+                            "type": "string"
+                          },
+                          "events": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "platforms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "platform": {
+                            "type": "string"
+                          },
+                          "events": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "probe": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "ref, fireCount, lastFiredAt (legacy Unix seconds). Silence alone is not proof of a fix."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_bundle_format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed, unknown, or wrong-scope token. `hint` names which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "api_token_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "issue_not_found, including another project’s issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal: evidence assembly failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "database_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         }
       }
@@ -366,6 +841,248 @@
         "responses": {
           "default": {
             "description": "See docs/protocol.md"
+          }
+        }
+      }
+    },
+    "/api/issues/watch": {
+      "get": {
+        "summary": "Replay and long-poll durable project issue changes",
+        "description": "Requires an api-scope token. Omit cursor to replay the feed, including issues present when the feed was enabled. Changes are invalidations, not immutable evidence snapshots or work claims. Read the referenced bundle for current state. Retries replay the same revisions; concurrent consumers must deduplicate in their own durable work queue. History is retained for the lifetime of the project. No timestamp watermark is used.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Previous nextCursor; omit on first call."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "waitSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changes or an empty heartbeat. Keep polling after an empty page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "schemaVersion",
+                    "projectId",
+                    "changes",
+                    "nextCursor",
+                    "hasMore"
+                  ],
+                  "properties": {
+                    "schemaVersion": {
+                      "type": "integer",
+                      "enum": [
+                        1
+                      ]
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Opaque project-bound checkpoint. Persist after durably queuing every change. Never parse as a number."
+                    },
+                    "hasMore": {
+                      "type": "boolean",
+                      "description": "Drain immediately when true; otherwise long-poll again."
+                    },
+                    "changes": {
+                      "type": "array",
+                      "maxItems": 200,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "cursor",
+                          "issueId",
+                          "kind",
+                          "recordedAt",
+                          "bundleUrl"
+                        ],
+                        "properties": {
+                          "cursor": {
+                            "type": "string",
+                            "description": "Stable deduplication key within this project."
+                          },
+                          "issueId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "snapshot",
+                              "created",
+                              "updated",
+                              "evidence",
+                              "activity",
+                              "deleted"
+                            ]
+                          },
+                          "recordedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Server recording time; not the ordering key."
+                          },
+                          "bundleUrl": {
+                            "type": "string",
+                            "description": "Relative URL for the current evidence. Deleted issues return 404."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_cursor, cursor_ahead, or invalid_watch_query. Do not silently discard the saved cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed, unknown, or wrong-scope token. `hint` names which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "api_token_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "watch_capacity. At most 64 concurrent watch requests per server process; retry after at least one second.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "watch_unavailable. Retry with the same cursor and exponential backoff with jitter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Stable code. Branch on this."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Prose. Changes without notice."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         }
       }

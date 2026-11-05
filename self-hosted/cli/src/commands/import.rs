@@ -36,6 +36,12 @@ pub async fn run(pool: &PgPool, input: &str, quiet: bool) -> anyhow::Result<()> 
             "unknown table in import"
         );
         anyhow::ensure!(env.row.is_object(), "import row must be an object");
+        if matches!(
+            env.table.as_str(),
+            "issue_feed" | "issue_feed_heads" | "issue_feed_pending"
+        ) {
+            continue;
+        }
         let sql = format!(
             "INSERT INTO {} SELECT * FROM \
              json_populate_record(NULL::{}, $1::json) \

@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use axum::{
     Json,
-    extract::{Extension, Multipart, Path, State},
+    extract::{Extension, Multipart, Path, Query, State},
     http::StatusCode,
 };
 use serde_json::{Value, json};
@@ -163,10 +163,17 @@ pub async fn upload_by_release_name(
 /// wants to test a number, not the absence of a key. `missing` is
 /// that same fact stated once so the common case is a one-line
 /// check.
+#[derive(serde::Deserialize, Default)]
+pub struct ArtifactListQuery {
+    #[serde(default)]
+    verify: bool,
+}
+
 pub async fn list_by_release_name(
     State(state): State<Arc<AppState>>,
     Extension(ctx): Extension<IngestContext>,
     Path(release): Path<String>,
+    Query(query): Query<ArtifactListQuery>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     super::sdk::require_admin_token(&ctx)?;
 
@@ -211,7 +218,7 @@ pub async fn list_by_release_name(
     // row it skips, not a panic. The listing is what the release page
     // and `sentori-cli artifacts check` both call, and neither can do
     // anything with a worker that died.
-    let artifacts: Vec<Value> = rows
+    let mut artifacts: Vec<Value> = rows
         .iter()
         .filter_map(|r| {
             let kind: String = r.try_get("kind").ok()?;
@@ -247,6 +254,30 @@ pub async fn list_by_release_name(
         })
         .collect();
 
+    if query.verify {
+        for count in counts.values_mut() {
+            *count = json!(0);
+        }
+        for artifact in &mut artifacts {
+            let kind = artifact["kind"].as_str().unwrap_or_default().to_owned();
+            let verification = verify_stored_artifact(
+                &state.attachments,
+                &kind,
+                artifact["contentHash"].as_str().unwrap_or_default(),
+                artifact["sizeBytes"].as_i64().unwrap_or(-1),
+            )
+            .await;
+            artifact["usable"] = verification["usable"].clone();
+            if verification["integrity"] == "verified"
+                && verification["usable"] == true
+                && let Some(count) = counts.get_mut(&kind)
+            {
+                *count = json!(count.as_u64().unwrap_or(0) + 1);
+            }
+            artifact["storageVerification"] = verification;
+        }
+    }
+
     let missing: Vec<&str> = KINDS
         .iter()
         .copied()
@@ -258,7 +289,7 @@ pub async fn list_by_release_name(
             "serverVersion": env!("CARGO_PKG_VERSION"),
             "artifactProtocol": 1,
             "sourceBundleFormats": ["zip", "json"],
-            "verification": ["sha256", "format"],
+            "verification": ["sha256", "format", "stored-bytes"],
         },
         "release": release,
         "known": known,
@@ -266,6 +297,38 @@ pub async fn list_by_release_name(
         "missing": missing,
         "artifacts": artifacts,
     })))
+}
+
+// Inventory metadata is not evidence that the referenced bytes still exist.
+// Verification reads each blob sequentially, bounding memory to one artifact.
+async fn verify_stored_artifact(
+    store: &crate::blob_store::AttachmentStore,
+    kind: &str,
+    expected_hash: &str,
+    expected_size: i64,
+) -> Value {
+    let Ok(hash) = expected_hash.parse() else {
+        return json!({"integrity": "invalid_hash", "usable": false});
+    };
+    let Ok(bytes) = store.get(&hash).await else {
+        return json!({"integrity": "unavailable", "usable": false});
+    };
+    let kind = kind.to_owned();
+    let expected_hash = expected_hash.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let actual_hash = sentori_attachment_store::BlobHash::of(&bytes).to_hex();
+        let matches =
+            actual_hash == expected_hash && i64::try_from(bytes.len()).ok() == Some(expected_size);
+        let usable = if matches {
+            usable_for_symbolication(&kind, &bytes)
+        } else {
+            Some(false)
+        };
+        json!({"integrity": if matches { "verified" } else { "mismatch" },
+           "actualContentHash": actual_hash, "actualSizeBytes": bytes.len(), "usable": usable})
+    })
+    .await
+    .unwrap_or_else(|_| json!({"integrity": "unavailable", "usable": false}))
 }
 
 /// The 32-hex debug id embedded in an uploaded slice name, if there
@@ -679,6 +742,45 @@ fn stored_identity(
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn storage_verification_reads_bytes_not_inventory_metadata()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use sentori_attachment_store::{BlobStore, LocalFsBlobStore};
+        let directory = tempfile::tempdir()?;
+        let fs = std::sync::Arc::new(LocalFsBlobStore::new(directory.path()).await?);
+        let store = crate::blob_store::AttachmentStore::Fs(fs.clone());
+        let bytes = b"com.example.A -> a:\n    void run() -> a\n";
+        let hash = fs.put(bytes).await?.to_hex();
+        let check =
+            super::verify_stored_artifact(&store, "proguard", &hash, i64::try_from(bytes.len())?)
+                .await;
+        assert_eq!(check["integrity"], "verified");
+        assert_eq!(check["usable"], true);
+        let path = directory
+            .path()
+            .join(&hash[..2])
+            .join(format!("{}.bin", &hash[2..]));
+        for broken in [Vec::new(), vec![b'x'; bytes.len()]] {
+            tokio::fs::write(&path, broken).await?;
+            let check = super::verify_stored_artifact(
+                &store,
+                "proguard",
+                &hash,
+                i64::try_from(bytes.len())?,
+            )
+            .await;
+            assert_eq!(check["integrity"], "mismatch");
+            assert_eq!(check["usable"], false);
+        }
+        tokio::fs::remove_file(path).await?;
+        let check =
+            super::verify_stored_artifact(&store, "proguard", &hash, i64::try_from(bytes.len())?)
+                .await;
+        assert_eq!(check["integrity"], "unavailable");
+        assert_eq!(check["usable"], false);
+        Ok(())
+    }
+
     use super::*;
 
     #[test]

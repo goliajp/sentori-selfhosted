@@ -10,6 +10,12 @@ export type ArtifactRow = {
      *  the check existed — "never looked at", not "looked at and
      *  fine". `false` means it stored and will symbolicate nothing. */
     usable?: boolean | null;
+    storageVerification?: {
+        integrity: string;
+        actualContentHash?: string;
+        actualSizeBytes?: number;
+        usable?: boolean | null;
+    };
 };
 export type ArtifactsResponse = {
     /** Additive capability advertisement. Absent on older servers. */
@@ -32,5 +38,6 @@ export declare function fetchArtifacts(opts: {
     apiUrl: string;
     release: string;
     token: string;
+    verify?: boolean;
 }): Promise<ArtifactsResponse>;
 //# sourceMappingURL=artifacts.d.ts.map

@@ -150,6 +150,9 @@ const PROJECT_SCOPED: &[&str] = &[
     "push_sends",
     "push_preferences",
     "backend_checks",
+    "issue_feed_heads",
+    "issue_feed_pending",
+    "issue_feed",
 ];
 
 /// `PROJECT_SCOPED`, for the schema-agreement test in `commands::mod`.

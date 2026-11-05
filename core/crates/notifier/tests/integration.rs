@@ -48,7 +48,14 @@ async fn fresh_pool() -> TestPool {
         .start()
         .await
         .expect("pg");
-    let host = container.get_host().await.expect("host");
+    let host = container.get_host().await.expect("host").to_string();
+    // Match get_host_port_ipv4: Docker can assign a different IPv6 port.
+    // Resolving localhost to ::1 can connect to another concurrent fixture.
+    let host = if host == "localhost" {
+        "127.0.0.1"
+    } else {
+        &host
+    };
     let port = container.get_host_port_ipv4(5432).await.expect("port");
     let base = format!("postgres://postgres:postgres@{host}:{port}");
     let admin = PgPool::connect(&format!("{base}/postgres"))

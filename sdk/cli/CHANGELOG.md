@@ -1,5 +1,9 @@
 # @goliapkg/sentori-cli
 
+## 1.9.0
+
+- Add durable issue watch, structured evidence reads, and diagnostic attachment tools to MCP. Preserve Markdown bundle compatibility and support cancellation and structured errors.
+
 ## 1.8.0
 
 ### Minor Changes

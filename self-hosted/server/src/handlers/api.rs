@@ -27,7 +27,16 @@ use uuid::Uuid;
 
 use crate::state::AppState;
 
-fn require_api_scope(ctx: &IngestContext) -> Result<(), (StatusCode, Json<Value>)> {
+/// Machine diagnostics and empty watch heartbeats must never be cached.
+pub async fn no_store(mut response: axum::response::Response) -> axum::response::Response {
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    response
+}
+
+pub(super) fn require_api_scope(ctx: &IngestContext) -> Result<(), (StatusCode, Json<Value>)> {
     if ctx.scope == Scope::Api {
         Ok(())
     } else {
@@ -86,7 +95,13 @@ async fn load_scoped(
         .bind(issue_id)
         .fetch_optional(&state.pool)
         .await
-        .unwrap_or(None);
+        .map_err(|e| {
+            warn!(error = %e, "issue lookup failed");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error": "database_unavailable"})),
+            )
+        })?;
     match row {
         Some((pid,)) if pid == ctx.project_id => Ok(()),
         Some(_) | None => Err((
@@ -212,6 +227,13 @@ pub async fn bundle(
     if let Err(e) = require_api_scope(&ctx) {
         return e.into_response();
     }
+    if !matches!(q.format.as_deref(), None | Some("json" | "markdown")) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "invalid_bundle_format"})),
+        )
+            .into_response();
+    }
     if let Err(e) = load_scoped(&state, &ctx, issue_id).await {
         return e.into_response();
     }
@@ -251,6 +273,75 @@ pub async fn bundle(
 pub struct BundleQuery {
     #[serde(default)]
     pub format: Option<String>,
+}
+
+/// Diagnostic bytes use the same machine credential as the evidence bundle.
+/// Both the uploader's project and the event's issue must match.
+pub async fn attachment(
+    Extension(ctx): Extension<IngestContext>,
+    State(state): State<Arc<AppState>>,
+    Path((issue_id, att_ref)): Path<(Uuid, Uuid)>,
+) -> axum::response::Response {
+    if let Err(e) = require_api_scope(&ctx) {
+        return e.into_response();
+    }
+    let row = sqlx::query(
+        "SELECT a.media_type, a.blob_hash FROM event_attachments a \
+         JOIN events e ON e.id = a.event_id AND e.project_id = a.project_id \
+         WHERE a.project_id = $1 AND e.issue_id = $2 AND a.ref = $3",
+    )
+    .bind(ctx.project_id)
+    .bind(issue_id)
+    .bind(att_ref)
+    .fetch_optional(&state.pool)
+    .await;
+    match row {
+        Ok(Some(row)) => {
+            let hash: String = row.get("blob_hash");
+            let Ok(hash) = hash.parse() else {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
+            match state.attachments.get(&hash).await {
+                Ok(bytes) => (
+                    StatusCode::OK,
+                    [
+                        (
+                            axum::http::header::CONTENT_TYPE,
+                            row.get::<String, _>("media_type"),
+                        ),
+                        (
+                            axum::http::header::CACHE_CONTROL,
+                            "private, no-store".to_string(),
+                        ),
+                        (
+                            axum::http::header::CONTENT_DISPOSITION,
+                            "attachment".to_string(),
+                        ),
+                    ],
+                    bytes,
+                )
+                    .into_response(),
+                Err(_) => (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({"error": "attachment_not_found"})),
+                )
+                    .into_response(),
+            }
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "attachment_not_found"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!(error = %e, "api attachment lookup failed");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error": "database_unavailable"})),
+            )
+                .into_response()
+        }
+    }
 }
 
 #[derive(Deserialize)]

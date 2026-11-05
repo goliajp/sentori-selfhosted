@@ -164,7 +164,7 @@ export function prepareUploadPlan(configPath, overrides = {}) {
     return plan;
 }
 export async function verifyUploadPlan(plan, token) {
-    const result = await fetchArtifacts({ ...plan, token });
+    const result = await fetchArtifacts({ ...plan, token, verify: true });
     if (!result.known || result.release !== plan.release)
         return [`release not found: ${plan.release}`];
     const problems = [];
@@ -173,6 +173,11 @@ export async function verifyUploadPlan(plan, token) {
             && (file.kind === 'dsym' || row.name === file.name));
         if (!matches.length)
             problems.push(`missing exact bytes: ${file.kind} ${file.name}`);
+        else if (!matches.some(row => row.storageVerification?.integrity === 'verified'
+            && row.storageVerification.actualContentHash === file.hash
+            && row.storageVerification.actualSizeBytes === file.bytes
+            && row.storageVerification.usable === true))
+            problems.push(`stored bytes not verified: ${file.kind} ${file.name}; upgrade the server if storageVerification is absent`);
         else if (!matches.some(row => row.usable === true))
             problems.push(`${matches.some(row => row.usable === false) ? 'unreadable' : 'not verified by server'}: ${file.kind} ${file.name}`);
     }
@@ -253,7 +258,12 @@ export async function runWorkflow(command, argv) {
                 }
             }
         }
-        failures.push(...await verifyUploadPlan(plan, token));
+        try {
+            failures.push(...await verifyUploadPlan(plan, token));
+        }
+        catch (error) {
+            failures.push(`verification request failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
         if (failures.length)
             throw new Error(failures.join('\n'));
         console.log(`Verified ${plan.files.length} exact file(s) for ${plan.release}: stored bytes match and format checks passed. Event/build matching is not asserted.`);

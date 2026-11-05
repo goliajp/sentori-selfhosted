@@ -67,4 +67,7 @@ pub const TABLES: &[&str] = &[
     "device_topics",
     "push_preferences",
     "backend_checks",
+    "issue_feed_heads",
+    "issue_feed_pending",
+    "issue_feed",
 ];
