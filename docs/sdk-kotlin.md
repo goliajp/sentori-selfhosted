@@ -459,3 +459,16 @@ attachment keyed on an event the server has not seen is a 404.
 Nothing here needs configuring. The ANR watchdog and mobile vitals are
 compiled in and driven by the React Native SDK today; they are not yet
 part of this public surface.
+
+## Switching environment
+
+This API requires 2.2.0. While Maven Central publication is pending,
+download the signed Maven repository ZIP from the
+[2.2.0 release](https://github.com/goliajp/sentori-selfhosted/releases/tag/swift/2.2.0).
+Add the extracted directory to your Gradle repositories and use
+`jp.golia.sentori:sentori:2.2.0`.
+
+After switching servers, call `Sentori.setEnvironment("staging")` or
+`Sentori.setEnvironment("production")`. Subsequent events and crash reports
+carry the new environment. Already captured events keep their original value.
+The server groups each environment separately within a project and platform.

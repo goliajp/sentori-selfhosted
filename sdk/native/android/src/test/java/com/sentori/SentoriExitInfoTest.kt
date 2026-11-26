@@ -15,6 +15,19 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SentoriExitInfoTest {
 
+    @Test
+    @org.robolectric.annotation.Config(sdk = [30])
+    fun previousExitKeepsItsFinalEnvironment() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val process = android.app.Application.getProcessName()
+        SentoriExitInfo.saveConfig(context, mapOf("release" to "old", "environment" to "production"))
+        SentoriExitInfo.saveConfig(context, mapOf("release" to "old", "environment" to "staging"))
+        val atExit = SentoriExitInfo.metadataAtExit(context, process, android.os.Process.myPid(), System.currentTimeMillis())
+        assertEquals("staging", atExit["environment"])
+        assertEquals("old", atExit["release"])
+        assertTrue(SentoriExitInfo.isNew(200, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, 100))
+    }
+
     private val anrDump =
         """
         ----- pid 1234 at 2026-09-30 05:00:00 -----

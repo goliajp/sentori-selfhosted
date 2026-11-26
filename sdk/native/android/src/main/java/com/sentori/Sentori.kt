@@ -39,6 +39,7 @@ object Sentori {
      */
     @JvmStatic
     @JvmOverloads
+    @Synchronized
     fun start(config: SentoriConfig, context: Context? = null) {
         try {
             configure(config, context)
@@ -50,18 +51,14 @@ object Sentori {
     }
 
     private fun configure(config: SentoriConfig, context: Context?) {
-        SentoriConfig.set(config)
+        applicationContext = context?.applicationContext
+        applyConfig(config)
         SentoriDevice.bind(context)
         SentoriTransport.startFromContext(context)
 
         // Crash capture needs a Context for its storage, so an app
         // that starts without one gets everything except this.
         if (context != null) {
-            // Capture configuration before installing the handler, including
-            // the first launch before it has a bound Context.
-            SentoriCrashHandler.setConfig(
-                mapOf("release" to config.release, "environment" to config.environment)
-            )
             SentoriCrashHandler.register(context)
 
             // Foreground / background / memory pressure into the
@@ -85,6 +82,24 @@ object Sentori {
                 SentoriAnrWatchdog.start(context)
             }
         }
+    }
+
+    private var applicationContext: Context? = null
+
+    private fun applyConfig(config: SentoriConfig) {
+        val metadata = mapOf("release" to config.release, "environment" to config.environment)
+        applicationContext?.let { SentoriExitInfo.saveConfig(it, metadata) }
+        SentoriCrashHandler.setConfig(metadata)
+        SentoriConfig.set(config)
+    }
+
+    /** Apply the environment to events captured from now on. Ignored before start. */
+    @JvmStatic
+    @Synchronized
+    fun setEnvironment(name: String) {
+        val config = SentoriConfig.current ?: return
+        if (config.environment == name) return
+        applyConfig(SentoriConfig(config.token, config.ingestUrl, config.release, name, config.backendHealthUrl))
     }
 
     /**

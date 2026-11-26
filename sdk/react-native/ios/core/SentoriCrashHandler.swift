@@ -73,7 +73,7 @@ import MachO
         return dir
     }
 
-    private static func config() -> [String: Any] {
+    static func config() -> [String: Any] {
         configLock.lock()
         defer { configLock.unlock() }
         return currentConfig

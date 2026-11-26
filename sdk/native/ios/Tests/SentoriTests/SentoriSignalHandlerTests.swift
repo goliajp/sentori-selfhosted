@@ -92,6 +92,16 @@ final class SentoriSignalHandlerTests: XCTestCase {
         }
     }
 
+    func testDrainUsesEnvironmentFromTheProcessThatDied() {
+        SentoriSignalHandler.saveConfig(["release": "old", "environment": "staging"], pendingDirectory: dir)
+        _ = writeSyntheticRecord(signal: SIGTRAP, frameCount: 1)
+        SentoriSignalHandler.drain(pendingDirectory: dir, config: ["release": "new", "environment": "production"])
+        let file = try! FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first!
+        let event = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        XCTAssertEqual(event["environment"] as? String, "staging")
+        XCTAssertEqual(event["release"] as? String, "old")
+    }
+
     func testDrainProducesAnEventTheShipperCanSend() {
         // `register` writes the image map, which `drain` needs to
         // attribute the addresses; the test path installs one signal

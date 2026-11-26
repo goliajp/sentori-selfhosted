@@ -5,7 +5,7 @@ Error, warning and push capture for iOS apps, with no React Native.
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/goliajp/sentori-swift", from: "2.0.0")
+    .package(url: "https://github.com/goliajp/sentori-swift", from: "2.2.0")
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -379,3 +379,10 @@ wireframe as empty until this says otherwise.
 Nothing here needs configuring. The hang watchdog, thread sampler and
 mobile vitals are compiled in and driven by the React Native SDK
 today; they are not yet part of this public surface.
+
+## Switching environment
+
+After switching servers, call `Sentori.setEnvironment("staging")` or
+`Sentori.setEnvironment("production")`. Subsequent events and crash reports
+carry the new environment. Already captured events keep their original value.
+The server groups each environment separately within a project and platform.

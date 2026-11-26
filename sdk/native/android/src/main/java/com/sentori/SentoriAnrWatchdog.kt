@@ -161,7 +161,7 @@ object SentoriAnrWatchdog {
     }
 
     private fun buildAnrEvent(ctx: Context, mainStack: Array<StackTraceElement>): JSONObject {
-        val cfg = configMap(ctx)
+        val cfg = SentoriCrashHandler.configMap()
         val release = cfg["release"] ?: "unknown"
         val environment = cfg["environment"] ?: "prod"
 
@@ -211,13 +211,6 @@ object SentoriAnrWatchdog {
             put("traceId", JSONObject.NULL)
             put("spanId", JSONObject.NULL)
         }
-    }
-
-    private fun configMap(ctx: Context): Map<String, String> {
-        val prefs = ctx.getSharedPreferences("sentori", Context.MODE_PRIVATE)
-        val out = mutableMapOf<String, String>()
-        for ((k, v) in prefs.all) if (v is String) out[k] = v
-        return out
     }
 
     private fun isInApp(cls: String): Boolean {

@@ -53,6 +53,18 @@ class SentoriVerbsTest {
     private fun queued() = SentoriTransport.peekQueue()
 
     @Test
+    fun switchPreservesQueuedEventsAndUpdatesCrashMetadata() {
+        Sentori.setEnvironment("unused")
+        assertNull(SentoriConfig.current)
+        started()
+        Sentori.error("first")
+        Sentori.setEnvironment("staging")
+        Sentori.error("second")
+        assertEquals(listOf("test", "staging"), queued().map { it["environment"] })
+        assertEquals("staging", SentoriCrashHandler.configMap()["environment"])
+    }
+
+    @Test
     fun deferredAssemblyKeepsCaptureTimeAndExcludesFutureSignals() {
         started()
         Sentori.pushSignal("before")

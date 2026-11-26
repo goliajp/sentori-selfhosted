@@ -138,7 +138,7 @@ object SentoriCrashHandler {
         return dir
     }
 
-    private fun configMap(): Map<String, String> {
+    internal fun configMap(): Map<String, String> {
         return currentConfig
     }
 

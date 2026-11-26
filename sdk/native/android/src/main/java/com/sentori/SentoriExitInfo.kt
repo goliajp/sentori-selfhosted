@@ -34,6 +34,36 @@ object SentoriExitInfo {
     /** More than a launch's worth of history is not actionable. */
     private const val MAX_RECORDS = 10
 
+    // One entry per process lifetime. A PID can be reused while Android still
+    // retains an older exit, so use the launch time as part of the key.
+    private val launchTime = System.currentTimeMillis()
+    private fun history(context: Context, process: String) =
+        context.getSharedPreferences("sentori-exits-" + process, Context.MODE_PRIVATE)
+
+    internal fun saveConfig(context: Context, metadata: Map<String, String>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val prefs = history(context, android.app.Application.getProcessName())
+            val key = "$launchTime/${android.os.Process.myPid()}"
+            val edit = prefs.edit().putString(key, org.json.JSONObject(metadata).toString())
+            // Keep the current launch and as many prior launches as collect can read.
+            prefs.all.keys.filter { it != key }.sortedDescending().drop(MAX_RECORDS).forEach { edit.remove(it) }
+            edit.commit()
+        } catch (_: Exception) {
+            // Storage failure must not prevent the live configuration switch.
+        }
+    }
+
+    internal fun metadataAtExit(context: Context, process: String, pid: Int, timestamp: Long): Map<String, String> {
+        val prefs = history(context, process)
+        val key = prefs.all.keys.filter {
+            it.substringAfter('/') == pid.toString() &&
+                (it.substringBefore('/').toLongOrNull() ?: Long.MAX_VALUE) <= timestamp
+        }.maxOrNull() ?: return emptyMap()
+        val json = org.json.JSONObject(prefs.getString(key, null) ?: return emptyMap())
+        return mapOf("release" to json.getString("release"), "environment" to json.getString("environment"))
+    }
+
     /**
      * What we report on. A death by ANR or by a native signal is
      * something the app can be fixed for; `REASON_USER_REQUESTED` (a
@@ -44,7 +74,7 @@ object SentoriExitInfo {
      * the same death reported twice with less in it.
      */
     private val REPORTED =
-        setOf(ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_SIGNALED)
+        setOf(ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_SIGNALED, ApplicationExitInfo.REASON_CRASH_NATIVE)
 
     /**
      * Report anything new, and remember how far we read.
@@ -72,7 +102,7 @@ object SentoriExitInfo {
                         reason = record.reason,
                         description = record.description,
                         trace = readTrace(record),
-                    )
+                    ) + metadataAtExit(context, record.processName, record.pid, record.timestamp)
                 )
             }
             if (newest > seenAt) prefs.edit().putLong(SEEN_KEY, newest).apply()
@@ -132,6 +162,8 @@ object SentoriExitInfo {
     private fun typeName(reason: Int): String =
         if (reason == ApplicationExitInfo.REASON_ANR) {
             "ApplicationNotResponding"
+        } else if (reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            "NativeCrash"
         } else {
             "ProcessSignalled"
         }

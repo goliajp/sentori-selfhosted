@@ -35,6 +35,17 @@ final class SentoriVerbsTests: XCTestCase {
 
     private func queued() -> [[String: Any]] { SentoriTransport.__peekQueue() }
 
+    func testSwitchPreservesQueuedEventsAndUpdatesCrashMetadata() {
+        Sentori.setEnvironment("unused")
+        XCTAssertNil(SentoriConfig.current)
+        started()
+        Sentori.error(message: "first")
+        Sentori.setEnvironment("staging")
+        Sentori.error(message: "second")
+        XCTAssertEqual(queued().compactMap { $0["environment"] as? String }, ["test", "staging"])
+        XCTAssertEqual(SentoriCrashHandler.config()["environment"] as? String, "staging")
+    }
+
     func testDeferredAssemblyKeepsCaptureTimeAndExcludesFutureSignals() {
         started()
         Sentori.pushSignal(kind: "before")

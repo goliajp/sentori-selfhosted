@@ -23,21 +23,21 @@ public final class Sentori: NSObject {
 
     // ── lifecycle ─────────────────────────────────────────────────
 
+    private static let configurationLock = NSLock()
+
     /// Configure and start. Safe to call once; a second call replaces
     /// the config and leaves the queue alone.
     ///
     /// Nothing here reaches out to the network: the first request
     /// happens when there is something to send.
     @objc public static func start(_ config: SentoriConfig) {
+        configurationLock.lock()
+        defer { configurationLock.unlock() }
         SentoriConfig.set(config)
         SentoriTransport.start()
 
-        // Capture metadata before installing the exception handler. Each
-        // persisted crash already retains this launch's release/environment.
-        SentoriCrashHandler.setConfig([
-            "release": config.release,
-            "environment": config.environment,
-        ])
+        let metadata = ["release": config.release, "environment": config.environment]
+        SentoriCrashHandler.setConfig(metadata)
         SentoriCrashHandler.register()
 
         // The crashes an NSException handler never sees: a
@@ -47,11 +47,9 @@ public final class Sentori: NSObject {
         if let dir = SentoriCrashHandler.pendingDirectory() {
             SentoriSignalHandler.drain(
                 pendingDirectory: dir,
-                config: [
-                    "release": config.release,
-                    "environment": config.environment,
-                ]
+                config: metadata
             )
+            SentoriSignalHandler.saveConfig(metadata, pendingDirectory: dir)
             SentoriSignalHandler.register(pendingDirectory: dir)
         }
 
@@ -65,6 +63,19 @@ public final class Sentori: NSObject {
         // handler wrote files into a directory nothing emptied — a
         // crash reporter that captured crashes and never sent one.
         SentoriTransport.background { SentoriPendingCrash.ship() }
+    }
+
+    /// Apply the environment to events captured from now on. Ignored before start.
+    @objc public static func setEnvironment(_ name: String) {
+        configurationLock.lock()
+        defer { configurationLock.unlock() }
+        guard let current = SentoriConfig.current, current.environment != name else { return }
+        let metadata = ["release": current.release, "environment": name]
+        if let dir = SentoriCrashHandler.pendingDirectory() {
+            SentoriSignalHandler.saveConfig(metadata, pendingDirectory: dir)
+        }
+        SentoriCrashHandler.setConfig(metadata)
+        SentoriConfig.set(SentoriConfig(copying: current, environment: name))
     }
 
     /// Identify the person using the app. Only a hash of `id` (or

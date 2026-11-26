@@ -23,7 +23,6 @@ import Foundation
 @objc public final class SentoriHangWatchdog: NSObject {
 
     private static let pendingDirName = "sentori/pending"
-    private static let configKey = "com.sentori.config"
 
     private static var running: Bool = false
     private static var queue: DispatchQueue?
@@ -104,7 +103,7 @@ import Foundation
     // MARK: - capture
 
     private static func captureHang(durationMs: Int) {
-        let cfg = UserDefaults.standard.dictionary(forKey: configKey) ?? [:]
+        let cfg = SentoriCrashHandler.config()
         let release = (cfg["release"] as? String) ?? "unknown"
         let environment = (cfg["environment"] as? String) ?? "prod"
 

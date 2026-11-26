@@ -349,6 +349,12 @@ enum SentoriSignalHandler {
         return (header.signal, addresses)
     }
 
+    // Write on the configuration thread so the fatal signal handler only writes frames.
+    static func saveConfig(_ config: [String: String], pendingDirectory: URL) {
+        let file = signalDirectory(besidePending: pendingDirectory).appendingPathComponent("config.json")
+        try? JSONEncoder().encode(config).write(to: file, options: .atomic)
+    }
+
     /// Turn the last launch's record into the JSON the pending-crash
     /// shipper already knows how to send, and remove the record.
     ///
@@ -367,12 +373,14 @@ enum SentoriSignalHandler {
             (try? Data(contentsOf: mapURL))
             .flatMap { try? JSONDecoder().decode([LoadedImage].self, from: $0) } ?? []
 
+        let saved = (try? Data(contentsOf: own.appendingPathComponent("config.json")))
+            .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? config
         let event = crashEvent(
             signal: record.signal,
             addresses: record.addresses,
             images: images,
-            release: config["release"] ?? "",
-            environment: config["environment"] ?? ""
+            release: saved["release"] ?? "",
+            environment: saved["environment"] ?? ""
         )
         let out = pendingDirectory.appendingPathComponent("\(UUID().uuidString.lowercased()).json")
         if let json = try? JSONSerialization.data(withJSONObject: event, options: []) {
