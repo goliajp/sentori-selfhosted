@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "978f880fa0478a6465fc5d12d7385ac2593eb4ea",
+  "sourceRevision": "18050f4650dbe23e8e38fbefc02784371889cb63",
   "version": "5.3.0",
   "files": {
     ".bun-version": "bd31e8d9cf8d14a1e9e3fdf3b9f6a524819aed0d1b14627523c6765767c7d8f1",
@@ -231,7 +231,7 @@
     "docs/replay-encoding-v2.md": "1792877b308567299ba09ca55a981809dd3c6377f6d5835977cb62779673a6cc",
     "docs/runbook/cli-auth.md": "39e57e10680d382e95ba93da089555334d7f56d2db4d9a2ef8ddcfaf4dcf1a9f",
     "docs/runbook/scaling.md": "6fa3698471dda252a17d6e1ea04d712b85459a3d7a87226cc25ee9f4fd8087cd",
-    "docs/sdk-kotlin.md": "e72188420bd5d3e990ca89e580bbccf14884ad2672e7e6b7a615a4585a72cd13",
+    "docs/sdk-kotlin.md": "215c62a109e3275c0fae040c56c6a07e35357fe15ee30969019900bdf5a19db3",
     "docs/sdk-swift.md": "fabb387c0cb94e71f86cb5d0fc89f8e1b440ca398840e711eaa8f0f1fe3ed425",
     "docs/self-hosting.md": "7ab47e234c2e51cb4b7f457c5f894dbfa120563c2c511426c9619bca52c96fb7",
     "docs/teams.md": "8481b02cd36f6b70ac14505a06653a2a5d53a81905792eb9cd5547d145c12607",

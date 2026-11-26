@@ -2,14 +2,30 @@
 
 Error, warning and push capture for Android apps, with no React Native.
 
+In `settings.gradle.kts`, add the Sentori repository to your existing dependency repositories.
+
 ```kotlin
-dependencies {
-    implementation("jp.golia.sentori:sentori:2.1.1")
+dependencyResolutionManagement {
+    repositories {
+        google()
+        maven {
+            url = uri("https://maven.golia.jp")
+            content { includeModule("jp.golia.sentori", "sentori") }
+        }
+        mavenCentral()
+    }
 }
 ```
 
-`minSdk 24`, JVM target 17. Apache-2.0 OR MIT. The artifact is on
-Maven Central, so `mavenCentral()` must be in your repositories.
+Add the SDK to the app module.
+
+```kotlin
+dependencies {
+    implementation("jp.golia.sentori:sentori:2.2.0")
+}
+```
+
+`minSdk 24`, JVM target 17. Apache-2.0 OR MIT. Golia Maven serves signed releases over public HTTPS.
 
 The `Application` subclass below only runs if the manifest names it,
 and a blank project's manifest does not:
@@ -30,7 +46,7 @@ import com.sentori.Sentori
 import com.sentori.SentoriConfig
 ```
 
-`jp.golia.sentori` identifies the artifact on Maven Central and
+`jp.golia.sentori` identifies the artifact in the Maven repository and
 appears nowhere in the code. Guessing an import from it gives
 `Unresolved reference 'jp'` on a dependency that resolved perfectly —
 a combination that sends people looking at `mavenCentral()` and
@@ -462,13 +478,7 @@ part of this public surface.
 
 ## Switching environment
 
-This API requires 2.2.0. While Maven Central publication is pending,
-download the signed Maven repository ZIP from the
-[2.2.0 release](https://github.com/goliajp/sentori-selfhosted/releases/tag/swift/2.2.0).
-Add the extracted directory to your Gradle repositories and use
-`jp.golia.sentori:sentori:2.2.0`.
-
-After switching servers, call `Sentori.setEnvironment("staging")` or
+Available in 2.2.0 and later. After switching servers, call `Sentori.setEnvironment("staging")` or
 `Sentori.setEnvironment("production")`. Subsequent events and crash reports
 carry the new environment. Already captured events keep their original value.
 The server groups each environment separately within a project and platform.
