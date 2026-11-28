@@ -1,5 +1,9 @@
 # Sentori CHANGELOG
 
+## 5.3.1
+
+- Open issue notifications at the triggering occurrence and keep ignored issues out of the open queue.
+
 ## 5.3.0
 
 - Add durable project issue watch and structured evidence/attachment APIs for self-hosted and Cloud workspaces.
