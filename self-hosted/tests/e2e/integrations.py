@@ -177,10 +177,30 @@ def run(*,base,owner,sql,password,client,request,restart,login,runtime):
         assert sql(f"SELECT count(*) FROM notification_events WHERE issue_id='{outcome['issueId']}';")=='1'
         assert sql(f"SELECT count(*) FROM notification_deliveries d JOIN notification_events e ON e.id=d.event_id WHERE e.issue_id='{outcome['issueId']}' AND d.user_id='{member_id}';")=='0'
         assert any(p['path']=='/legacy-room-secret' for p in requests())
+        issue_id=outcome['issueId']
+        def alert_route(kind):
+            return sql(f"SELECT payload->>'route' FROM notification_events WHERE issue_id='{issue_id}' AND kind='{kind}';")
+        focus=f'/issues/{issue_id}?project={project}&focus=issue'
+        assert alert_route('issue.new')==focus+'&occurrence='+event_id
         # Recurrence produces a separate event exactly once.
         sql(f"UPDATE issues SET status='resolved',resolved_at='2026-10-09T00:00:00Z' WHERE id='{outcome['issueId']}';")
-        ingest(dict(event,id=str(uuid.uuid4())))
+        regression_id=str(uuid.uuid4())
+        ingest(dict(event,id=regression_id))
         wait(lambda:sql(f"SELECT count(*) FROM notification_deliveries d JOIN notification_events e ON e.id=d.event_id WHERE e.issue_id='{outcome['issueId']}' AND e.kind='issue.regressed' AND d.state='delivered';")==('3' if smtp else '2'))
+        assert alert_route('issue.regressed')==focus+'&occurrence='+regression_id
+        call(f'/admin/api/issues/{issue_id}/ignore','POST',{})
+        repeat=ingest(dict(event,id=str(uuid.uuid4())))
+        assert repeat['issueId']==issue_id
+        assert call(f'/admin/api/issues/{issue_id}')['status']=='ignored'
+        assert sql(f"SELECT count(*) FROM notification_events WHERE issue_id='{issue_id}';")=='2'
+        # A delivery already queued before ignore must also stop at dispatch.
+        before=len(requests())
+        pending=sql(f"""UPDATE notification_deliveries d SET state='retry_wait', next_attempt_at=now(), finished_at=NULL
+            FROM notification_events e WHERE e.id=d.event_id AND e.issue_id='{issue_id}'
+            AND e.kind='issue.regressed' AND d.destination='legacy_webhook' RETURNING d.id;""")
+        assert done(pending,'cancelled')['error']=='issue_ignored'
+        assert len(requests())==before
+        call(f'/admin/api/issues/{issue_id}/reopen','POST',{})
         state(getCode=503)
         monitor_id=str(uuid.uuid4())
         monitor=dict(name='Automatic monitor',url='https://hooks.sentori.example/health',intervalSeconds=60,timeoutSeconds=5,expectedStatus=200,failureThreshold=1,enabled=True)

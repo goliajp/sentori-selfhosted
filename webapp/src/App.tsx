@@ -137,7 +137,7 @@ export function App() {
     // Project selection and its destination form one navigation. A second
     // navigation from the old document would correctly be scoped as inactive.
     if(destination)navigate({pathname:destination.pathname,search:next.toString()});
-    else if(issueId){next.delete('tab');navigate({pathname:'/issues',search:next.toString()});}
+    else if(issueId){next.delete('tab');next.delete('focus');navigate({pathname:'/issues',search:next.toString()});}
     else setScopeParams(next, { replace: true });
     try {
       localStorage.setItem('sentori_project', id);

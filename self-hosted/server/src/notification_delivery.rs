@@ -15,6 +15,7 @@ struct Claim {
     destination: String,
     config_version: i64,
     attempt: i32,
+    issue_id: Option<Uuid>,
     event_kind: String,
     payload: Value,
     generation: i64,
@@ -58,6 +59,18 @@ async fn target(state: &AppState, row: &Claim) -> Result<Result<Target, Outcome>
             .await?;
     if current != row.generation {
         return Ok(Err(Outcome::failure("cancelled", "instance_changed")));
+    }
+    if let Some(issue) = row.issue_id {
+        let ignored: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM issues WHERE id=$1 AND project_id=$2 AND status='ignored')",
+        )
+        .bind(issue)
+        .bind(project)
+        .fetch_one(&state.pool)
+        .await?;
+        if ignored {
+            return Ok(Err(Outcome::failure("cancelled", "issue_ignored")));
+        }
     }
     if row.target_integration_id.is_some() {
         let owner: bool = sqlx::query_scalar(
@@ -207,7 +220,7 @@ async fn cycle(state: &AppState) -> Result<bool, sqlx::Error> {
     // uncertainty across restarts instead of turning lease recovery into duplicate tickets.
     sqlx::query("UPDATE notification_deliveries SET state='uncertain',error_code='worker_interrupted',lease_owner=NULL,lease_until=NULL,finished_at=now() WHERE id IN (SELECT id FROM notification_deliveries WHERE state='running' AND lease_until<now() LIMIT 32 FOR UPDATE SKIP LOCKED)").execute(&state.pool).await?;
     let token = Uuid::now_v7();
-    let row=sqlx::query_as::<_,Claim>("WITH ready AS (SELECT id FROM notification_deliveries WHERE state IN ('queued','retry_wait') AND attempt<5 AND next_attempt_at<=now() ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED), claimed AS (UPDATE notification_deliveries d SET state='running',attempt=attempt+1,lease_owner=$1,lease_until=now()+interval '30 seconds' FROM ready WHERE d.id=ready.id RETURNING d.*) SELECT d.*,e.kind AS event_kind,e.payload,e.generation,e.actor_user_id,e.target_integration_id FROM claimed d JOIN notification_events e ON e.id=d.event_id")
+    let row=sqlx::query_as::<_,Claim>("WITH ready AS (SELECT id FROM notification_deliveries WHERE state IN ('queued','retry_wait') AND attempt<5 AND next_attempt_at<=now() ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED), claimed AS (UPDATE notification_deliveries d SET state='running',attempt=attempt+1,lease_owner=$1,lease_until=now()+interval '30 seconds' FROM ready WHERE d.id=ready.id RETURNING d.*) SELECT d.*,e.issue_id,e.kind AS event_kind,e.payload,e.generation,e.actor_user_id,e.target_integration_id FROM claimed d JOIN notification_events e ON e.id=d.event_id")
         .bind(token).fetch_optional(&state.pool).await?;
     let Some(row) = row else { return Ok(false) };
     let (target, mut outcome) = match target(state, &row).await? {

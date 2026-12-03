@@ -208,15 +208,16 @@ export function IssueDetailPane({
   return (
     <div className="issue-detail flex min-h-0 min-w-0 flex-1 flex-col">
       <IssueInspection releaseName={releaseNames.label(current?.release,{platform:current?.platform})} releaseId={current?releaseNames.get(current.release)?.id:undefined} event={current} frame={selectedFrame?.eventId===current?.id?stack[selectedFrame?.index ?? -1]:undefined} frameIndex={selectedFrame?.eventId===current?.id?selectedFrame?.index:undefined} stack={stack} onReset={()=>setSelectedFrame(null)} onRaw={()=>setRawOpen(true)} loading={event.loading} error={event.error} />
-      <Link className="text-link text-sm" to={`/tasks?project=${issue.projectId}&issue=${issue.id}`}>{t('team.issueTask')}</Link>
       <Heading title={headline} description={issue.id} action={<div className="flex flex-wrap items-center gap-2"><KindBadge kind={issue.kind}/><Badge tone={issue.status==='resolved'?'success':'neutral'}>{t(`inbox.group.${issue.status}`)}</Badge>{issue.regressedAt&&issue.status==='open'&&<RegressedBadge/>}</div>}/>
       {subline&&<p className="muted mb-5 break-words">{subline}</p>}
       <div className="control-bar issue-actions">
+        <ControlRow>{issue.status==='open'?<><Button variant="primary" disabled={busy||loading} onClick={()=>void act(()=>api.resolveIssue(issue.id,resolveRelease||undefined))}>{t('issue.resolve')}</Button><Button disabled={busy||loading} onClick={()=>void act(()=>api.ignoreIssue(issue.id))}>{t('issue.ignoreThis')}</Button></>:<Button disabled={busy||loading} onClick={()=>void act(()=>api.reopenIssue(issue.id))}>{t('issue.reopen')}</Button>}</ControlRow>
         <Field label={t('detail.assignee')}><Select disabled={busy||loading} value={issue.assigneeUserId ?? ''} onChange={e=>void act(()=>api.assignIssue(issue.id,e.target.value||null))}><option value="">{t('detail.unassigned')}</option>{issue.assigneeUserId&&!issue.assignees.some(user=>user.id===issue.assigneeUserId)&&<option value={issue.assigneeUserId}>{t('detail.previousAssignee',{id:issue.assigneeUserId})}</option>}{issue.assignees.map(user=><option key={user.id} value={user.id}>{user.displayName||user.email}</option>)}</Select></Field>
         <Field label={t('issue.resolveInRelease')}><Input disabled={busy} value={resolveRelease} onChange={e=>setResolveRelease(e.target.value)} placeholder={issue.lastRelease ? releaseNames.label(issue.lastRelease,{platform:issue.platform}) : undefined}/></Field>
-        <ControlRow>{issue.status==='open'?<><Button variant="primary" disabled={busy||loading} onClick={()=>void act(()=>api.resolveIssue(issue.id,resolveRelease||undefined))}>{t('issue.resolve')}</Button><Button disabled={busy||loading} onClick={()=>void act(()=>api.ignoreIssue(issue.id))}>{t('issue.ignore')}</Button></>:<Button disabled={busy||loading} onClick={()=>void act(()=>api.reopenIssue(issue.id))}>{t('issue.reopen')}</Button>}</ControlRow>
         {issue.usersCount>0&&<Link className="text-link" to={`/push?project=${issue.projectId}&tab=audience&issue=${issue.id}`}>{t('issue.notifyAffected')}</Link>}
       </div>
+      {issue.status!=='resolved'&&<p className="muted mb-4">{t('issue.ignoreHint')}</p>}
+      <Link className="text-link text-sm" to={`/tasks?project=${issue.projectId}&issue=${issue.id}`}>{t('team.issueTask')}</Link>
       {failure&&<ErrorBanner reason={failure}>{t('queue.actionFailed')}</ErrorBanner>}
       {issue.status==='resolved'&&<Surface className="mb-6"><p>{issue.resolvedInRelease?t('issue.guardAnchored',{release:releaseNames.label(issue.resolvedInRelease,{platform:issue.platform})}):t('issue.guardUnanchored')}</p><p className="muted mt-2">{t('issue.guardProbeHint')}</p></Surface>}
       <div className="metrics-grid mb-6">

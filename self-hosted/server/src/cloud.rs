@@ -378,7 +378,11 @@ pub async fn complete_page(State(state): State<Arc<AppState>>) -> Result<Respons
     Ok(Html(r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in to Sentori</title><p id="status">Signing in…</p><script src="/auth/cloud/complete.js"></script></html>"#).into_response())
 }
 pub async fn complete_script() -> Response {
-    ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],r"(async()=>{const ticket=new URLSearchParams(location.hash.slice(1)).get('ticket');history.replaceState(null,'','/auth/cloud/complete');try{if(!ticket)throw Error();const r=await fetch('/auth/cloud/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket})});if(!r.ok)throw Error();location.replace('/');}catch{const p=document.getElementById('status');p.textContent='Sign-in expired. ';const a=document.createElement('a');a.href='/auth/cloud/start';a.textContent='Try again';p.append(a);}})();").into_response()
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("cloud_complete.js"),
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]

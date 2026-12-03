@@ -22,10 +22,10 @@ function initialLayout(key: string): Layout {
 }
 
 /** Shared workspace furniture. Product adapters supply real resources and documents. */
-export function WorkbenchLayout({ storageKey, routeKey, labels, toolbar, explorer, inspector, tabs, activity, status, children, className = '' }: {
+export function WorkbenchLayout({ storageKey, routeKey, labels, toolbar, explorer, inspector, tabs, activity, status, children, focused = false, className = '' }: {
   storageKey: string; routeKey: string; labels: WorkbenchLabels; toolbar: ReactNode;
   explorer: ReactNode; inspector: ReactNode; tabs: ReactNode; activity: ReactNode | ((close: () => void) => ReactNode);
-  status?: ReactNode; children: ReactNode; className?: string;
+  focused?: boolean; status?: ReactNode; children: ReactNode; className?: string;
 }) {
   const [layout, setLayout] = useState(() => initialLayout(storageKey));
   const [width, setWidth] = useState(0);
@@ -35,7 +35,7 @@ export function WorkbenchLayout({ storageKey, routeKey, labels, toolbar, explore
   const drag = useRef<{ pane: Pane; start: number; size: number } | null>(null);
   if (previousRoute !== routeKey) { setPreviousRoute(routeKey); setOverlay(null); }
   if (overlay && width > (overlay === 'explorer' ? 720 : 1000)) setOverlay(null);
-  const showLeft = width > 720 ? layout.left : overlay === 'explorer';
+  const showLeft = !focused && (width > 720 ? layout.left : overlay === 'explorer');
   const showRight = width > 1000 ? layout.right : overlay === 'inspector';
   useLayoutEffect(() => {
     const element = root.current;
@@ -67,7 +67,7 @@ export function WorkbenchLayout({ storageKey, routeKey, labels, toolbar, explore
       onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}/>
   }
   function dismiss() {
-    const index = overlay === 'explorer' ? 0 : 2;
+    const index = focused || overlay === 'explorer' ? 0 : 2;
     setOverlay(null);
     root.current?.querySelectorAll<HTMLButtonElement>('.workbench-panel-controls button')[index]?.focus({ preventScroll: true });
   }
@@ -75,7 +75,7 @@ export function WorkbenchLayout({ storageKey, routeKey, labels, toolbar, explore
     style={{ '--explorer-size': `${layout.explorer}px`, '--inspector-size': `${layout.inspector}px`, '--activity-size': `${layout.activity}px` } as CSSProperties}
     onKeyDown={event => { if (overlay && event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); dismiss(); } }}>
     <div className="workbench-toolbar"><div className="workbench-toolbar-context">{toolbar}</div><div className="workbench-panel-controls">
-      {([[PanelLeft, 'left', 'toggleExplorer', 'explorer'], [PanelBottom, 'bottom', 'toggleActivity', 'activity'], [PanelRight, 'right', 'toggleInspector', 'inspector']] as const).map(([Icon, key, label, pane]) =>
+      {([[PanelLeft, 'left', 'toggleExplorer', 'explorer'], [PanelBottom, 'bottom', 'toggleActivity', 'activity'], [PanelRight, 'right', 'toggleInspector', 'inspector']] as const).filter(([,key]) => !focused || key === 'right').map(([Icon, key, label, pane]) =>
         <Button key={key} small variant="ghost" className="button-icon" title={labels[label]} aria-label={labels[label]} aria-controls={`${id}-${pane}`}
           aria-pressed={key === 'left' ? showLeft : key === 'right' ? showRight : layout.bottom}
           onClick={() => {
@@ -83,7 +83,7 @@ export function WorkbenchLayout({ storageKey, routeKey, labels, toolbar, explore
               const next = key === 'left' ? 'explorer' : 'inspector'; setOverlay(previous => previous === next ? null : next);
             } else setLayout(previous => ({ ...previous, [key]: !previous[key] }));
           }}><Icon size={16}/></Button>)}
-      <Button small variant="ghost" className="button-icon" title={labels.reset} aria-label={labels.reset} onClick={() => { setLayout({ ...defaults }); setOverlay(null); }}><RotateCcw size={14}/></Button>
+      {!focused && <Button small variant="ghost" className="button-icon" title={labels.reset} aria-label={labels.reset} onClick={() => { setLayout({ ...defaults }); setOverlay(null); }}><RotateCcw size={14}/></Button>}
     </div></div>
     <div className="workbench-body">
       {overlay && <button type="button" className="workbench-backdrop" aria-label={labels.close} onClick={dismiss}/>}
@@ -91,13 +91,13 @@ export function WorkbenchLayout({ storageKey, routeKey, labels, toolbar, explore
         <header className="workbench-pane-title" tabIndex={-1}>{labels.explorer}</header>{explorer}
       </aside>{separator('explorer')}</>}
       <div className="workbench-center" inert={!!overlay}>
-        {tabs}<div className="workbench-documents">{children}</div>
-        {layout.bottom && <>{separator('activity')}<section id={`${id}-activity`} className="workbench-bottom" aria-label={labels.activity}>{typeof activity === 'function' ? activity(() => setLayout(previous => ({ ...previous, bottom: false }))) : activity}</section></>}
+        {!focused && tabs}<div className="workbench-documents">{children}</div>
+        {!focused && layout.bottom && <>{separator('activity')}<section id={`${id}-activity`} className="workbench-bottom" aria-label={labels.activity}>{typeof activity === 'function' ? activity(() => setLayout(previous => ({ ...previous, bottom: false }))) : activity}</section></>}
       </div>
       {showRight && <>{separator('inspector')}<aside id={`${id}-inspector`} className="workbench-inspector" aria-label={labels.inspector} inert={overlay === 'explorer'}>
         <header className="workbench-pane-title" tabIndex={-1}>{labels.inspector}<Button small variant="ghost" className="button-icon" aria-label={`${labels.close} ${labels.inspector}`} onClick={()=>{if(overlay)dismiss();else setLayout(previous=>({...previous,right:false}));}}><X size={14}/></Button></header>{inspector}
       </aside></>}
     </div>
-    {status && <footer className="workbench-status">{status}</footer>}
+    {!focused && status && <footer className="workbench-status">{status}</footer>}
   </section>;
 }

@@ -29,9 +29,13 @@ export default function TriageView() {
   const [params] = useSearchParams();
   const t = useT();
   const listParams=new URLSearchParams(params);
-  for(const key of ['occurrence','occurrenceOffset','tab'])listParams.delete(key);
+  for(const key of ['occurrence','occurrenceOffset','tab','focus'])listParams.delete(key);
+  const focused = params.get('focus') === 'issue';
+  const viewParams = new URLSearchParams(params);
+  if (focused) viewParams.delete('focus'); else viewParams.set('focus', 'issue');
   if (issueId) return <div className="production-page issue-page">
-    <Link className="text-link inline-flex items-center gap-2 mb-6" to={{pathname:'/issues',search:listParams.toString()}}><ArrowLeft size={16}/>{t('triage.back')}</Link>
+    <div className="flex flex-wrap items-center justify-between gap-2 mb-6"><Link className="text-link inline-flex items-center gap-2" to={{pathname:'/issues',search:listParams.toString()}}><ArrowLeft size={16}/>{t('triage.back')}</Link>
+      <Link className="text-link" to={{search:viewParams.toString()}}>{t(focused?'triage.workspace':'triage.focus')}</Link></div>
     <IssueDetailPane key={issueId} issueId={issueId}/>
   </div>;
   if (!activeProject) return <div className="production-page"><Heading title={t('queue.title')}/><Surface><p>{t('inbox.emptyNoProject')}</p><Link className="text-link" to="/projects">{t('nav.projects')}</Link></Surface></div>;
@@ -42,7 +46,7 @@ function IssueQueue({projectId}: {projectId: string}) {
   const currentSearchParams=useDocumentSearchParams();
   const t = useT(), locale = useLocale(), navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const q = params.get('q') ?? '', status = params.get('status') ?? 'all';
+  const q = params.get('q') ?? '', status = params.get('status') ?? 'open';
   const group = params.get('group') ?? 'all', kind = params.get('kind') ?? '';
   let eventFilters: Filters = {}, filterError = false;
   try { eventFilters = readEventFilters(params); } catch { filterError = true; }
@@ -107,7 +111,7 @@ function IssueQueue({projectId}: {projectId: string}) {
       <div className="surface result-filters">
         <div className="control-bar queue-filters-primary">
           <Field label={t('queue.search')}><Input type="search" maxLength={200} value={q} onChange={event=>filter({q:event.target.value})}/></Field>
-          <Field label={t('queue.status')}><Select value={status} onChange={event=>filter({status:event.target.value})}><option value="all">{t('queue.all')}</option>{(['open','resolved','ignored'] as const).map(value=><option key={value} value={value}>{t(`inbox.group.${value}`)}</option>)}</Select></Field>
+          <Field label={t('queue.status')}><Select value={status} onChange={event=>filter({status:event.target.value,...(['ignored','resolved'].includes(event.target.value)?{group:'all'}:{})})}><option value="all">{t('queue.all')}</option>{(['open','resolved','ignored'] as const).map(value=><option key={value} value={value}>{t(`inbox.group.${value}`)}</option>)}</Select></Field>
           <Field label={t('queue.kind')}><Select value={kind} onChange={event=>filter({kind:event.target.value})}><option value="">{t('queue.all')}</option>{KINDS.map(value=><option key={value} value={value}>{value}</option>)}</Select></Field>
           <Field label={t('queue.sort')}><Select value={sort} onChange={event=>filter({sort:event.target.value})}><option value="impact">{t('queue.impact')}</option><option value="newest">{t('queue.newest')}</option><option value="oldest">{t('queue.oldest')}</option>{(['title','kind','status','events','users'] as const).flatMap(column => (['asc','desc'] as const).map(direction => <option key={`${column}_${direction}`} value={`${column}_${direction}`}>{t(column === 'title' ? 'queue.issue' : `queue.${column}`)} · {t(direction === 'asc' ? 'queue.ascending' : 'queue.descending')}</option>))}</Select></Field>
           <Button small onClick={clear}>{t('projects.clearFilters')}</Button>

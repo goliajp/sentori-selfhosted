@@ -28,10 +28,11 @@ pub async fn issue(
     new: bool,
 ) -> Result<(), sqlx::Error> {
     let row = sqlx::query(
-        "SELECT kind,group_title,message_sample FROM issues WHERE id=$1 AND project_id=$2",
+        "SELECT kind,group_title,message_sample, EXISTS(SELECT 1 FROM events WHERE id=$3 AND issue_id=$1) AS own_event FROM issues WHERE id=$1 AND project_id=$2",
     )
     .bind(issue)
     .bind(project)
+    .bind(event)
     .fetch_one(&mut **tx)
     .await?;
     let kind = if new { "issue.new" } else { "issue.regressed" };
@@ -45,7 +46,25 @@ pub async fn issue(
         .chars()
         .take(4000)
         .collect();
-    enqueue(tx,Event{project,key:format!("{kind}:{issue}:{event}"),kind:kind.into(),payload:json!({"event":kind,"title":title,"body":body,"route":format!("/issues/{issue}?project={project}")}),issue:Some(issue),actor:None,target:None}).await?;
+    let base = format!("/issues/{issue}?project={project}&focus=issue");
+    let route = if row.get::<bool, _>("own_event") {
+        format!("{base}&occurrence={event}")
+    } else {
+        base
+    };
+    enqueue(
+        tx,
+        Event {
+            project,
+            key: format!("{kind}:{issue}:{event}"),
+            kind: kind.into(),
+            payload: json!({"event":kind,"title":title,"body":body,"route":route}),
+            issue: Some(issue),
+            actor: None,
+            target: None,
+        },
+    )
+    .await?;
     Ok(())
 }
 pub async fn task(

@@ -116,7 +116,7 @@ await withLiveBrowsers('issues',async({engine,browser,context,page,origin,out,pa
     // Equal sort keys can leave the row sequence unchanged while React is
     // still committing the requested sort. Wait for the control as well.
     await page.waitForFunction(value => [...document.querySelectorAll('.workbench-document[data-active=true] select')].some(select=>select.value===value), sort);
-    const expected = (await call(`/admin/api/issues?project_id=${project.id}&status=all&limit=50&sort=${sort}`)).issues.map(row=>row.id);
+    const expected = (await call(`/admin/api/issues?project_id=${project.id}&status=open&limit=50&sort=${sort}`)).issues.map(row=>row.id);
     await page.waitForFunction(ids => JSON.stringify([...document.querySelectorAll('.workbench-document[data-active=true] [data-issue-id]')].map(el=>el.dataset.issueId)) === JSON.stringify(ids), expected);
     assert.equal(await page.getByLabel('Sort',{exact:true}).inputValue(), sort);
   };
@@ -173,6 +173,24 @@ await withLiveBrowsers('issues',async({engine,browser,context,page,origin,out,pa
   await replay.focus();await page.keyboard.press('Space');await replay.getByRole('button',{name:'Pause',exact:true}).waitFor();await page.keyboard.press('Space');
   await page.locator('.workbench-document[data-active=true] .issue-event-toolbar').getByRole('button',{name:'Raw event',exact:true}).click();await page.locator('dialog[open] .code-block').waitFor();await page.keyboard.press('Escape');
   await visit(detail+'&occurrence='+foreign.eventId);await page.getByRole('alert').filter({hasText:'does not belong'}).waitFor();assert.equal(await page.locator('[data-event-id]').count(),0);
+  // A newer occurrence must never replace the evidence linked from an alert.
+  await report(0);
+  await visit(detail+'&focus=issue&occurrence='+target.eventId);
+  await page.locator(`[data-event-id="${target.eventId}"]`).waitFor();
+  assert.equal(await page.locator('.workbench-explorer,.workbench-bottom').count(),0);
+  await page.getByRole('link',{name:'Open in workspace'}).click();
+  await page.locator('.workbench-explorer').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('occurrence'),target.eventId);
+  await page.getByRole('button',{name:'Ignore this issue'}).click();
+  await page.getByRole('button',{name:'Reopen',exact:true}).waitFor();
+  await report(0);
+  await visit(queue);
+  await page.locator('[data-issue-id]').first().waitFor();
+  assert.equal(await page.locator(`[data-issue-id="${issueId}"]`).count(),0);
+  await page.getByLabel('Status',{exact:true}).selectOption('ignored');
+  await page.locator(`[data-issue-id="${issueId}"]`).click();
+  await page.getByRole('button',{name:'Reopen',exact:true}).click();
+  await page.getByRole('button',{name:'Ignore this issue'}).waitFor();
   // Real form upload, one failed attempt, then the source actually becomes readable.
   await visit(releaseUrl);await page.locator('.release-detail .file-input').waitFor();
   const map={version:3,file:'index.android.bundle',sources:['src/checkout.ts'],sourcesContent:["export function charge(userId) {\n  const token = mintToken(userId)\n  return post('/pay', { token })\n}\n"],names:[],mappings:'oBAEI'};
