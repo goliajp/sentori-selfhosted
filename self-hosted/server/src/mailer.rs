@@ -37,8 +37,12 @@ impl Mailer {
     /// missing SMTP config degrades to log-only mode.
     #[must_use]
     pub fn from_env() -> Self {
-        let base_url = std::env::var("SENTORI_BASE_URL")
-            .unwrap_or_else(|_| "http://localhost:8080".to_string());
+        // compose passes unset variables through as empty strings
+        let base_url = std::env::var("SENTORI_MAIL_BASE_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| std::env::var("SENTORI_BASE_URL").ok())
+            .unwrap_or_else(|| "http://localhost:8080".to_string());
         let Ok(host) = std::env::var("SENTORI_SMTP_HOST") else {
             warn!("SENTORI_SMTP_HOST unset — auth emails disabled");
             return Self {
