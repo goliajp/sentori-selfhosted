@@ -34,6 +34,8 @@ pub mod artifacts_upload;
 mod attachments;
 mod audit;
 mod auth;
+mod auth_mfa;
+mod auth_reset;
 mod events;
 mod health;
 mod inbox;
@@ -82,7 +84,7 @@ async fn auth_rate_limit_mw(
     if admitted {
         return next.run(req).await;
     }
-    if req.uri().path() == "/auth/login" {
+    if matches!(req.uri().path(), "/auth/login" | "/auth/login/mfa") {
         crate::audit::auth_attempt(&state.pool, None, "auth.login_failed", "", "rate_limited")
             .await;
     }
@@ -130,6 +132,12 @@ async fn rate_limit_mw(
         })),
     )
         .into_response()
+}
+
+pub fn metrics_router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/metrics", get(metrics_prom::handle))
+        .with_state(state)
 }
 
 // A flat route table: length is inherent to enumerating every route
@@ -477,6 +485,18 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/admin/api/users/{user_id}", delete(admin::users::delete))
         .route(
+            "/admin/api/users/{user_id}/disabled",
+            axum::routing::put(admin::user_access::set_disabled),
+        )
+        .route(
+            "/admin/api/users/{user_id}/password-link",
+            post(admin::user_access::issue_password_link),
+        )
+        .route(
+            "/admin/api/users/{user_id}/mfa",
+            delete(admin::user_access::reset_mfa),
+        )
+        .route(
             "/admin/api/users/{user_id}/projects/{project_id}",
             axum::routing::put(admin::users::assign).delete(admin::users::unassign),
         )
@@ -619,6 +639,13 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
         .route("/auth/change-password", post(auth::change_password))
+        .route("/auth/mfa/setup", post(auth_mfa::setup))
+        .route("/auth/mfa/enable", post(auth_mfa::enable))
+        .route("/auth/mfa/disable", post(auth_mfa::disable))
+        .route(
+            "/auth/mfa/recovery-codes",
+            post(auth_mfa::regenerate_recovery_codes),
+        )
         .layer(axum_middleware::from_fn_with_state(
             state.clone(),
             session_middleware,
@@ -641,8 +668,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         // the other route on this server anybody can reach.
         .route("/v1/events/validate", post(sdk::events_validate::handle))
         .route("/auth/login", post(auth::login))
-        .route("/auth/forgot-password", post(auth::forgot_password))
-        .route("/auth/reset-password", post(auth::reset_password))
+        .route("/auth/login/mfa", post(auth_mfa::login_mfa))
+        .route("/auth/forgot-password", post(auth_reset::forgot_password))
+        .route("/auth/reset-password", post(auth_reset::reset_password))
         .layer(axum_middleware::from_fn_with_state(
             state.clone(),
             auth_rate_limit_mw,
@@ -699,7 +727,6 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/healthz", get(health::healthz))
         .route("/livez", get(health::livez))
         .route("/readyz", get(health::readyz))
-        .route("/metrics", get(metrics_prom::handle))
         .with_state(state.clone())
         .merge(admin_routes)
         .merge(auth_bruteforce_routes)
@@ -792,6 +819,9 @@ async fn spa_or_api_404(req: axum::extract::Request) -> axum::response::Response
     use axum::response::IntoResponse;
 
     let path = req.uri().path();
+    if path == "/metrics" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     if is_api_path(path) {
         let detail = format!("no route for {} {path}", req.method());
         return (

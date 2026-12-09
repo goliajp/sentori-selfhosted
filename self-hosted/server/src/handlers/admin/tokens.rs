@@ -28,7 +28,7 @@ pub async fn ensure_project_access(
     ctx: &SessionContext,
     project_id: Uuid,
 ) -> Result<(), (StatusCode, Json<Value>)> {
-    if ctx.role.is_superadmin() {
+    if ctx.role.is_instance_admin() {
         return Ok(());
     }
     let assigned: Option<(i32,)> =

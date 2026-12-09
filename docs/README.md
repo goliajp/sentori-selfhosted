@@ -98,3 +98,5 @@ Pages describing versions that no longer exist are not kept. The
 CHANGELOG is the history.
 
 - [Web monitoring design](web-observability-design.md) — planned real-user performance, browser checks and SEO capabilities; not a release availability statement.
+
+- [Web and mini-program lint](cli-web-lint.md)

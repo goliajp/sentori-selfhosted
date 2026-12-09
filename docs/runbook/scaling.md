@@ -10,7 +10,7 @@ Sentori runs as one server container and one Postgres container on one host. Tha
 
 ## Before adding anything
 
-1. **Read `/metrics`.** `curl -s https://sentori.golia.jp/metrics | grep sentori_`. The four numbers that matter:
+1. **Read `/metrics`.** `curl -fsS http://127.0.0.1:9090/metrics | grep sentori_`. The four numbers that matter:
    - `sentori_ingest_total{status="accepted"}` — is traffic actually up?
    - `sentori_ingest_total{status="rejected"}` — a spike here **looks** like load and is usually an SDK regression sending malformed events. Do not add capacity to absorb broken clients.
    - `sentori_ingest_total{status="rate_limited"}` — the limiter is doing its job. This is not a capacity signal.

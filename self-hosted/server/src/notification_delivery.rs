@@ -74,7 +74,7 @@ async fn target(state: &AppState, row: &Claim) -> Result<Result<Target, Outcome>
     }
     if row.target_integration_id.is_some() {
         let owner: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND role='superadmin')",
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND role IN ('superadmin','support') AND disabled_at IS NULL)",
         )
         .bind(row.actor_user_id)
         .fetch_one(&state.pool)
@@ -85,7 +85,7 @@ async fn target(state: &AppState, row: &Claim) -> Result<Result<Target, Outcome>
     }
     let destination: String = row.destination.clone();
     if destination == "user_email" {
-        let recipient:Option<String>=sqlx::query_scalar("SELECT u.email FROM users u LEFT JOIN notification_prefs p ON p.user_id=u.id AND p.project_id=$2 WHERE u.id=$1 AND (u.role='superadmin' OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.user_id=u.id AND a.project_id=$2)) AND CASE WHEN $3='issue.new' THEN COALESCE(p.on_new_issue,true) ELSE COALESCE(p.on_regression,true) END")
+        let recipient:Option<String>=sqlx::query_scalar("SELECT u.email FROM users u LEFT JOIN notification_prefs p ON p.user_id=u.id AND p.project_id=$2 WHERE u.id=$1 AND u.disabled_at IS NULL AND (u.role='superadmin' OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.user_id=u.id AND a.project_id=$2)) AND CASE WHEN $3='issue.new' THEN COALESCE(p.on_new_issue,true) ELSE COALESCE(p.on_regression,true) END")
             .bind(row.user_id).bind(project).bind(row.event_kind.clone()).fetch_optional(&state.pool).await?;
         return Ok(recipient
             .map(|recipient| Target {

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: sentori
+description: Single-instance Sentori with an external PostgreSQL database
+version: 0.1.0-rc.2-dev.1
+appVersion: "5.3.1"
+type: application

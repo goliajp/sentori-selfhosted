@@ -1,8 +1,7 @@
 # Sentori self-hosted — the one entry point.
 #
-#   cp .env.example .env      # set the three required values
+#   cp .env.example .env      # configure the database and initial owner
 #   docker compose up -d
-#   docker compose logs sentori | grep password   # if you let it generate one
 #   open http://localhost:8080
 #
 # Two services: the app image (server + bundled webapp) and
@@ -26,10 +25,13 @@ services:
         condition: service_healthy
     environment:
       SENTORI_DATABASE_URL: postgres://sentori:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/sentori
-      SENTORI_OWNER_EMAIL: ${SENTORI_OWNER_EMAIL:?set SENTORI_OWNER_EMAIL in .env}
+      SENTORI_OWNER_EMAIL: ${SENTORI_OWNER_EMAIL:-}
       SENTORI_OWNER_PASSWORD: ${SENTORI_OWNER_PASSWORD:-}
+      SENTORI_OWNER_EMAIL_FILE: ${SENTORI_OWNER_EMAIL_FILE:-}
+      SENTORI_OWNER_PASSWORD_FILE: ${SENTORI_OWNER_PASSWORD_FILE:-}
       SENTORI_BASE_URL: ${SENTORI_BASE_URL:-http://localhost:8080}
       SENTORI_OPERATOR_NAME: ${SENTORI_OPERATOR_NAME:-}
+      SENTORI_SUPPORT_EMAIL: ${SENTORI_SUPPORT_EMAIL:-}
       SENTORI_WEB_RUNNER_TOKEN: ${SENTORI_WEB_RUNNER_TOKEN:-}
       SENTORI_ATTACHMENT_STORE: ${SENTORI_ATTACHMENT_STORE:-fs:/data/blobs}
       SENTORI_BACKUP_DIR: ${SENTORI_BACKUP_DIR:-/data/backups}
@@ -54,8 +56,12 @@ services:
       SENTORI_AUTH_RATELIMIT_PER_IP: ${SENTORI_AUTH_RATELIMIT_PER_IP:-10}
       SENTORI_AUTH_RATELIMIT_WINDOW_SEC: ${SENTORI_AUTH_RATELIMIT_WINDOW_SEC:-300}
       SENTORI_INGEST_POLICY: ${SENTORI_INGEST_POLICY:-}
+      SENTORI_METRICS_ADDR: ${SENTORI_METRICS_ADDR:-}
       SENTORI_DB_MAX_CONNECTIONS: ${SENTORI_DB_MAX_CONNECTIONS:-}
       RUST_LOG: ${RUST_LOG:-info,sqlx=warn}
+    read_only: true
+    tmpfs:
+      - /tmp
     volumes:
       - sentori-data:/data
     ports:

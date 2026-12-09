@@ -1,0 +1,100 @@
+{{- /* Kubernetes Prefix matches whole path segments. /v1/events does not match /v1/events:batch. */ -}}
+{{- $public := list (dict "path" "/v1/events" "type" "Prefix") (dict "path" "/v1/events:batch" "type" "Exact") }}
+{{- $console := list (dict "path" "/" "type" "Prefix") }}
+{{- range $name, $cfg := .Values.ingress }}
+{{- if $cfg.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+  annotations: {{ $cfg.annotations | toJson }}
+spec:
+  {{- with $cfg.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- with $cfg.tls }}
+  tls: {{ . | toJson }}
+  {{- end }}
+  rules:
+    - host: {{ required (printf "ingress.%s.host required" $name) $cfg.host | quote }}
+      http:
+        paths:
+          {{- range (ternary $public $console (eq $name "public")) }}
+          - path: {{ .path | quote }}
+            pathType: {{ .type }}
+            backend: {service: {name: {{ $.Release.Name }}, port: {name: http}}}
+          {{- end }}
+{{- end }}
+{{- end }}
+{{- range $name, $cfg := .Values.gateway }}
+{{- if $cfg.enabled }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: {{ $.Release.Name }}-{{ $name }}}
+spec:
+  parentRefs: {{ required "gateway parentRefs required" (or $cfg.parentRefs nil) | toJson }}
+  hostnames: {{ required "gateway hostnames required" (or $cfg.hostnames nil) | toJson }}
+  rules:
+    - matches:
+        {{- range (ternary $public $console (eq $name "public")) }}
+        - path: {type: {{ ternary "PathPrefix" "Exact" (eq .type "Prefix") }}, value: {{ .path | quote }}}
+          {{- if eq $name "public" }}
+          method: POST
+          {{- end }}
+        {{- end }}
+      backendRefs: [{name: {{ $.Release.Name }}, port: 8080}]
+{{- end }}
+{{- end }}
+{{- with .Values.networkPolicy }}
+{{- if .enabled }}
+{{- if not .egress.databaseTo }}{{ fail "networkPolicy.egress.databaseTo required" }}{{ end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $.Release.Name }}}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: sentori, app.kubernetes.io/instance: {{ $.Release.Name }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ required "networkPolicy.ingressControllerNamespace required" .ingressControllerNamespace | quote }}}
+      ports: [{port: 8080, protocol: TCP}]
+    {{- if and $.Values.metrics.enabled .monitoringNamespace }}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .monitoringNamespace | quote }}}
+      ports: [{port: 9090, protocol: TCP}]
+    {{- end }}
+  egress:
+    {{- with .egress.dnsTo }}
+    - to: {{ . | toJson }}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    {{- end }}
+    - to: {{ .egress.databaseTo | toJson }}
+      ports: [{port: {{ .egress.databasePort }}, protocol: TCP}]
+    {{- if .egress.smtpTo }}
+    - to: {{ .egress.smtpTo | toJson }}
+      ports: [{port: {{ .egress.smtpPort }}, protocol: TCP}]
+    {{- end }}
+    {{- with .egress.httpsTo }}
+    - to: {{ . | toJson }}
+      ports: [{port: 443, protocol: TCP}]
+    {{- end }}
+    {{- with .egress.extra }}{{ toYaml . | nindent 4 }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if .Values.metrics.serviceMonitor.enabled }}
+{{- if not .Values.metrics.enabled }}{{ fail "ServiceMonitor requires metrics.enabled" }}{{ end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: {{ .Release.Name }}}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: sentori, app.kubernetes.io/instance: {{ .Release.Name }}}
+  endpoints: [{port: metrics, path: /metrics, interval: {{ .Values.metrics.serviceMonitor.interval | quote }}}]
+{{- end }}

@@ -95,7 +95,7 @@ async fn visible_projects(
     state: &Arc<AppState>,
     ctx: &SessionContext,
 ) -> Result<Option<Vec<Uuid>>, sqlx::Error> {
-    if ctx.role.is_superadmin() {
+    if ctx.role.is_instance_admin() {
         return Ok(None);
     }
     let rows: Vec<(Uuid,)> =
@@ -468,8 +468,8 @@ pub async fn get(
                 })
                 .collect();
             let assignees = sqlx::query(
-                "SELECT id, email, display_name FROM users u WHERE role = 'superadmin'
-                 OR EXISTS (SELECT 1 FROM project_assignments pa WHERE pa.user_id = u.id AND pa.project_id = $1)
+                "SELECT id, email, display_name FROM users u WHERE disabled_at IS NULL AND (role IN ('superadmin', 'support')
+                 OR EXISTS (SELECT 1 FROM project_assignments pa WHERE pa.user_id = u.id AND pa.project_id = $1))
                  ORDER BY lower(email), id",
             ).bind(row.get::<Uuid, _>("project_id")).fetch_all(&state.pool).await;
             let assignees = match assignees {
@@ -615,7 +615,7 @@ pub async fn assign(
     let result = sqlx::query_scalar::<_, bool>(
         "WITH eligible AS (
            SELECT id FROM issues i WHERE id = $1 AND ($2::uuid IS NULL OR EXISTS (
-             SELECT 1 FROM users u WHERE u.id = $2 AND (u.role = 'superadmin' OR EXISTS (
+             SELECT 1 FROM users u WHERE u.id = $2 AND u.disabled_at IS NULL AND (u.role IN ('superadmin', 'support') OR EXISTS (
                SELECT 1 FROM project_assignments pa WHERE pa.user_id = u.id AND pa.project_id = i.project_id))))
          ), changed AS (
            UPDATE issues SET assignee_user_id = $2 WHERE id IN (SELECT id FROM eligible)

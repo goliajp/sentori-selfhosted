@@ -393,6 +393,7 @@ time {
 .production-page > .page-heading p { font-size: 13px; line-height: 1.7; }
 .production-page > .page-heading { align-items: start; flex-wrap: wrap; }
 .workbench-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-10) var(--space-5); text-align: center; min-height: 210px; }
+.workbench-documents > .workbench-empty { height: 100%; min-height: 0; overflow: auto; justify-content: safe center; }
 .workbench-empty-icon { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: var(--space-2); border: 1px solid var(--ui-line); border-radius: 16px; color: var(--ui-action); background: var(--ui-tint); }
 .workbench-empty h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
 .workbench-empty p { max-width: 52ch; font-size: 13px; line-height: 22px; color: var(--ui-secondary); }

@@ -93,7 +93,7 @@ pub async fn create(
     Path(project_id): Path<Uuid>,
     Json(body): Json<CreateBody>,
 ) -> Result<Reply, Reply> {
-    if !ctx.role.is_superadmin() {
+    if !ctx.role.is_instance_admin() {
         return Err((
             StatusCode::FORBIDDEN,
             Json(json!({"error":"superadmin_only"})),
@@ -164,7 +164,7 @@ pub async fn update(
     Path((project_id, app_id)): Path<(Uuid, Uuid)>,
     Json(body): Json<UpdateBody>,
 ) -> Result<Json<Value>, Reply> {
-    if !ctx.role.is_superadmin() {
+    if !ctx.role.is_instance_admin() {
         return Err((
             StatusCode::FORBIDDEN,
             Json(json!({"error":"superadmin_only"})),

@@ -1,0 +1,39 @@
+plugins {
+    id 'application'
+}
+
+version = '0.3.0'
+repositories { mavenCentral() }
+
+// No Android plugin, Kotlin Gradle plugin, JSON library, or lint framework.
+// Java orchestration keeps the only runtime dependency the official PSI compiler.
+dependencies {
+    implementation 'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.21'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+}
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+application {
+    mainClass = 'jp.golia.sentori.lint.Main'
+    applicationDefaultJvmArgs = ['-Xmx1g', '-Djava.awt.headless=true']
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// A dependency-free executable assertion suite. Keep it in its own source set
+// so Gradle's JUnit discovery cannot mistake it for an empty framework suite.
+sourceSets {
+    analyzerTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+tasks.register('analyzerTest', JavaExec) {
+    dependsOn analyzerTestClasses
+    classpath = sourceSets.analyzerTest.runtimeClasspath
+    mainClass = 'jp.golia.sentori.lint.AnalyzerTest'
+    jvmArgs '-Xmx1g', '-Djava.awt.headless=true'
+}
+tasks.named('test') { dependsOn 'analyzerTest' }
+tasks.named('check') { dependsOn 'analyzerTest' }

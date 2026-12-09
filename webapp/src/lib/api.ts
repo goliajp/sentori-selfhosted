@@ -25,14 +25,30 @@ import type { InstanceCheck, InstanceHealth, InstanceInfo, SystemInfo } from "./
 // self-hosted/server/src/handlers exactly; if a method has no
 // server route, it does not belong here.
 
-export type Role = 'admin' | 'superadmin';
+export type Role = 'admin' | 'superadmin' | 'support';
+
+/** Every project and instance-wide operation: the owner and the support account. */
+export const isInstanceAdmin = (role: Role) => role !== 'admin';
+
+export const roleLabelKey = (role: Role) =>
+  role === 'superadmin' ? 'shell.roleOwner' : role === 'support' ? 'shell.roleSupport' : 'shell.roleAdmin';
 
 export type Me = {
   userId: string;
   email: string;
   displayName: string | null;
   role: Role;
+  mfaEnabled: boolean;
 };
+
+/** A correct password for an account with a second factor yields a
+ * challenge instead of a session. */
+export type LoginResult = { userId: string; role: Role } | { mfaRequired: true; challenge: string };
+
+/** A current authenticator code or one unused recovery code. */
+export type MfaFactor = { code: string } | { recoveryCode: string };
+
+export type MfaSetup = { secret: string; otpauthUri: string };
 
 export type Project = {
   id: string;
@@ -185,7 +201,18 @@ export type UserRow = {
   displayName: string | null;
   createdAt: string;
   lastLoginAt: string | null;
+  disabledAt: string | null;
+  passwordSet: boolean;
+  mfaEnabled: boolean;
   projects: string[];
+};
+
+export type PasswordLink = {
+  emailed: boolean;
+  purpose: 'reset' | 'setup';
+  expiresAt: string;
+  /** Only when the server could not mail it: shown once to the owner. */
+  url?: string;
 };
 
 export type ReleaseRow = {
@@ -219,6 +246,7 @@ export type AuditRow = {
   projectId: string | null;
   actorUserId: string | null;
   actorEmail: string | null;
+  actorIsSupport: boolean;
   action: string;
   targetType: string | null;
   targetId: string | null;
@@ -574,10 +602,25 @@ class Api {
   cloudUsage() { return this.get<CloudUsage>('/admin/api/cloud/usage'); }
 
   login(email: string, password: string) {
-    return this.send<{ userId: string; role: Role }>('POST', '/auth/login', {
+    return this.send<LoginResult>('POST', '/auth/login', {
       email,
       password,
     });
+  }
+  loginMfa(challenge: string, factor: MfaFactor) {
+    return this.send<{ userId: string; role: Role }>('POST', '/auth/login/mfa', { challenge, ...factor }, false);
+  }
+  mfaSetup(password: string) {
+    return this.send<MfaSetup>('POST', '/auth/mfa/setup', { password }, false);
+  }
+  mfaEnable(code: string) {
+    return this.send<{ recoveryCodes: string[] }>('POST', '/auth/mfa/enable', { code }, false);
+  }
+  mfaDisable(password: string, factor: MfaFactor) {
+    return this.send<{ ok: boolean }>('POST', '/auth/mfa/disable', { password, ...factor }, false);
+  }
+  mfaRecoveryCodes(password: string, factor: MfaFactor) {
+    return this.send<{ recoveryCodes: string[] }>('POST', '/auth/mfa/recovery-codes', { password, ...factor }, false);
   }
   logout() {
     return this.post<{ ok: boolean }>('/auth/logout');
@@ -700,6 +743,15 @@ class Api {
   }
   deleteUser(userId: string) {
     return this.send<{ ok: boolean }>('DELETE', `/admin/api/users/${userId}`);
+  }
+  setUserDisabled(userId: string, disabled: boolean) {
+    return this.send<{ ok: boolean }>('PUT', `/admin/api/users/${userId}/disabled`, { disabled });
+  }
+  resetUserMfa(userId: string) {
+    return this.send<{ ok: boolean; changed: boolean }>('DELETE', `/admin/api/users/${userId}/mfa`);
+  }
+  issuePasswordLink(userId: string) {
+    return this.post<PasswordLink>(`/admin/api/users/${userId}/password-link`, {});
   }
   assignProject(userId: string, projectId: string) {
     return this.send<{ ok: boolean }>(

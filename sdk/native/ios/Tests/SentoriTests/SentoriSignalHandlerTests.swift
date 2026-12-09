@@ -93,13 +93,15 @@ final class SentoriSignalHandlerTests: XCTestCase {
     }
 
     func testDrainUsesEnvironmentFromTheProcessThatDied() {
-        SentoriSignalHandler.saveConfig(["release": "old", "environment": "staging"], pendingDirectory: dir)
+        SentoriSignalHandler.saveConfig(["release": "old", "environment": "staging", "_sentoriIngestRoute": "old-route", "group": "s"], pendingDirectory: dir)
         _ = writeSyntheticRecord(signal: SIGTRAP, frameCount: 1)
         SentoriSignalHandler.drain(pendingDirectory: dir, config: ["release": "new", "environment": "production"])
         let file = try! FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first!
         let event = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
         XCTAssertEqual(event["environment"] as? String, "staging")
         XCTAssertEqual(event["release"] as? String, "old")
+        XCTAssertEqual(event["group"] as? String, "s")
+        XCTAssertEqual(event["_sentoriIngestRoute"] as? String, "old-route")
     }
 
     func testDrainProducesAnEventTheShipperCanSend() {

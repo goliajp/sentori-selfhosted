@@ -1,12 +1,11 @@
-//! Transactional auth email sender (password-reset).
+//! Transactional auth email sender (password reset and setup links).
 //!
 //! Wraps the K11 notifier [`EmailTransport`] behind env config:
 //!
-//! - `SENTORI_SMTP_HOST` — unset ⇒ mailer disabled; tokens are
-//!   logged at WARN so a self-hosted operator without SMTP can
-//!   still assist users manually. Tokens are NEVER returned in
-//!   HTTP responses (that would hand account takeover to anyone
-//!   who can POST /auth/forgot-password).
+//! - `SENTORI_SMTP_HOST` — unset ⇒ mailer disabled. Password links are
+//!   then never created by the public forgot-password endpoint; the
+//!   owner issues them from the user list and hands them over. Links
+//!   and tokens are never logged.
 //! - `SENTORI_SMTP_PORT` (587) / `SENTORI_SMTP_USER` /
 //!   `SENTORI_SMTP_PASS` / `SENTORI_SMTP_FROM`
 //!   (sentori@golia.jp) / `SENTORI_SMTP_TLS` (starttls|plain)
@@ -19,6 +18,8 @@
 use sentori_notifier::{Channel, Notification};
 use sentori_notifier::{EmailConfig, EmailTransport, SmtpTls};
 use std::sync::Arc;
+
+use crate::password_links::Purpose;
 use tracing::{error, info, warn};
 
 #[derive(Clone)]
@@ -39,7 +40,7 @@ impl Mailer {
         let base_url = std::env::var("SENTORI_BASE_URL")
             .unwrap_or_else(|_| "http://localhost:8080".to_string());
         let Ok(host) = std::env::var("SENTORI_SMTP_HOST") else {
-            warn!("SENTORI_SMTP_HOST unset — auth emails disabled, tokens logged at WARN");
+            warn!("SENTORI_SMTP_HOST unset — auth emails disabled");
             return Self {
                 transport: None,
                 base_url,
@@ -47,7 +48,7 @@ impl Mailer {
             };
         };
         if host.is_empty() {
-            warn!("SENTORI_SMTP_HOST empty — auth emails disabled, tokens logged at WARN");
+            warn!("SENTORI_SMTP_HOST empty — auth emails disabled");
             return Self {
                 transport: None,
                 base_url,
@@ -78,7 +79,7 @@ impl Mailer {
                 smtp_info: Some(info),
             },
             Err(e) => {
-                error!(%e, "SMTP transport init failed — auth emails disabled, tokens logged");
+                error!(%e, "SMTP transport init failed — auth emails disabled");
                 Self {
                     transport: None,
                     base_url,
@@ -109,37 +110,27 @@ impl Mailer {
         self.transport.clone()
     }
 
-    pub fn send_reset(&self, email: &str, token_wire: &str) {
-        let link = format!("{}/reset-password?token={token_wire}", self.base_url);
-        self.dispatch(
-            email,
-            "Reset your Sentori password",
-            format!(
-                "A password reset was requested for this address.\n\nSet a new password here:\n\n{link}\n\nThe link expires soon. If you didn't request this, ignore this email — your password is unchanged."
-            ),
-            "password_reset",
-            token_wire,
-        );
-    }
-
-    fn dispatch(
-        &self,
-        email: &str,
-        subject: &str,
-        body: String,
-        kind: &'static str,
-        token_wire: &str,
-    ) {
+    /// Sends a reset or setup link. Returns false without SMTP; the caller
+    /// decides whether the link may be shown to the owner instead.
+    pub fn send_password_link(&self, email: &str, url: &str, purpose: Purpose) -> bool {
         let Some(transport) = self.transport.clone() else {
-            // Operator-assist fallback: without SMTP the token
-            // only exists here — never in an HTTP response.
-            warn!(
-                email,
-                kind,
-                token = token_wire,
-                "SMTP disabled — auth token logged"
-            );
-            return;
+            return false;
+        };
+        let (subject, body, kind) = match purpose {
+            Purpose::Reset => (
+                "Reset your Sentori password",
+                format!(
+                    "A password reset was requested for this address.\n\nSet a new password here:\n\n{url}\n\nThe link expires in 30 minutes. If you didn't request this, ignore this email — your password is unchanged."
+                ),
+                "password_reset",
+            ),
+            Purpose::Setup => (
+                "Set your Sentori password",
+                format!(
+                    "An account was created for this address.\n\nChoose a password here:\n\n{url}\n\nThe link expires in 24 hours. After that, ask the instance owner to send a new one."
+                ),
+                "password_setup",
+            ),
         };
         let n = Notification {
             project_id: None,
@@ -158,6 +149,7 @@ impl Mailer {
                 Err(e) => error!(email = email_owned, kind, %e, "auth email send failed"),
             }
         });
+        true
     }
 }
 

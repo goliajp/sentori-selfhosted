@@ -1,5 +1,5 @@
-//! Dashboard auth: login / logout / me / change-password /
-//! forgot-password / reset-password.
+//! Dashboard auth: login / logout / me / change-password. The
+//! forgot / reset pair is in `auth_reset`.
 //!
 //! No register, no verify, no OAuth: accounts are
 //! created by the owner (or the env bootstrap), so the only public
@@ -24,7 +24,6 @@ use crate::session_mw::{SessionContext, hash_token};
 use crate::state::AppState;
 
 const SESSION_TTL_DAYS: i64 = 30;
-const RESET_TTL_MINUTES: i64 = 30;
 
 #[derive(Deserialize)]
 pub struct LoginBody {
@@ -44,8 +43,9 @@ pub async fn login(
             return internal();
         }
     };
-    let row: Option<(Uuid, String, String)> = match sqlx::query_as(
-        "SELECT id, password_hash, role FROM users WHERE LOWER(email) = LOWER($1) FOR UPDATE",
+    let row: Option<(Uuid, String, String, bool)> = match sqlx::query_as(
+        "SELECT id, password_hash, role, mfa_enabled_at IS NOT NULL FROM users \
+         WHERE LOWER(email) = LOWER($1) AND disabled_at IS NULL FOR UPDATE",
     )
     .bind(&body.email)
     .fetch_optional(&mut *tx)
@@ -58,10 +58,10 @@ pub async fn login(
         }
     };
 
-    let ok = row.as_ref().is_some_and(|(_, phc, _)| {
+    let ok = row.as_ref().is_some_and(|(_, phc, _, _)| {
         sentori_argon2_password::PasswordHash::verify(&body.password, phc).unwrap_or(false)
     });
-    let Some((user_id, _, role)) = row else {
+    let Some((user_id, _, role, mfa)) = row else {
         // Burn comparable time so a timing probe cannot separate
         // unknown-email from wrong-password.
         let _ = sentori_argon2_password::PasswordHash::hash("timing-equalizer");
@@ -73,10 +73,48 @@ pub async fn login(
         return login_failed(&state.pool, Some(user_id), &body.email).await;
     }
 
-    let token = mint_session_token();
+    if mfa {
+        let challenge = match crate::mfa::issue_challenge(&mut tx, user_id).await {
+            Ok(challenge) => challenge,
+            Err(error) => {
+                warn!(%error, "login challenge failed");
+                return internal();
+            }
+        };
+        if let Err(error) = tx.commit().await {
+            warn!(%error, "login challenge commit failed");
+            return internal();
+        }
+        return (
+            StatusCode::OK,
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(json!({ "mfaRequired": true, "challenge": challenge })),
+        )
+            .into_response();
+    }
+    start_session(
+        tx,
+        &headers,
+        user_id,
+        &role,
+        json!({"account": body.email, "result": "ok"}),
+    )
+    .await
+}
+
+/// Issues the session cookie for an account that passed every factor and
+/// commits the transaction holding the account row.
+pub(super) async fn start_session(
+    mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
+    headers: &axum::http::HeaderMap,
+    user_id: Uuid,
+    role: &str,
+    audit: serde_json::Value,
+) -> axum::response::Response {
+    let token = crate::session_mw::mint_token();
     let hash = hash_token(&token);
     let expires = OffsetDateTime::now_utc() + Duration::days(SESSION_TTL_DAYS);
-    let ip = crate::client_ip::client_ip(&headers);
+    let ip = crate::client_ip::client_ip(headers);
     let ua = headers
         .get(axum::http::header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
@@ -111,7 +149,7 @@ pub async fn login(
         "auth.login",
         "user",
         &user_id.to_string(),
-        json!({"account":body.email,"result":"ok"}),
+        audit,
     )
     .await
     {
@@ -180,20 +218,22 @@ pub async fn me(
     State(state): State<Arc<AppState>>,
     Extension(ctx): Extension<SessionContext>,
 ) -> (StatusCode, Json<serde_json::Value>) {
-    let row: Option<(String, Option<String>)> =
-        sqlx::query_as("SELECT email, display_name FROM users WHERE id = $1")
-            .bind(ctx.user_id)
-            .fetch_optional(&state.pool)
-            .await
-            .unwrap_or(None);
+    let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT email, display_name, mfa_enabled_at IS NOT NULL FROM users WHERE id = $1",
+    )
+    .bind(ctx.user_id)
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap_or(None);
     match row {
-        Some((email, display_name)) => (
+        Some((email, display_name, mfa_enabled)) => (
             StatusCode::OK,
             Json(json!({
                 "userId": ctx.user_id,
                 "email": email,
                 "displayName": display_name,
                 "role": ctx.role.as_db_str(),
+                "mfaEnabled": mfa_enabled,
             })),
         ),
         None => (
@@ -210,9 +250,9 @@ pub struct ChangePasswordBody {
     pub new_password: String,
 }
 
-type AuthReply = (StatusCode, Json<serde_json::Value>);
+pub(super) type AuthReply = (StatusCode, Json<serde_json::Value>);
 
-fn auth_failure(error: &sqlx::Error) -> AuthReply {
+pub(super) fn auth_failure(error: &sqlx::Error) -> AuthReply {
     warn!(%error, "password transaction failed");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -220,7 +260,7 @@ fn auth_failure(error: &sqlx::Error) -> AuthReply {
     )
 }
 
-fn password_rule(password: &str) -> Result<(), AuthReply> {
+pub(super) fn password_rule(password: &str) -> Result<(), AuthReply> {
     if password.chars().count() < 12 {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -323,164 +363,6 @@ async fn change_password_inner(
     .map_err(|error| auth_failure(&error))?;
     tx.commit().await.map_err(|error| auth_failure(&error))?;
     Ok((StatusCode::OK, Json(json!({"ok": true}))))
-}
-
-#[derive(Deserialize)]
-pub struct ForgotBody {
-    pub email: String,
-}
-
-/// Always 200 — whether the email exists is not disclosed. The
-/// reset token goes out by email ONLY (or the operator log when
-/// SMTP is unconfigured); returning it here would hand account
-/// takeover to anyone who can POST.
-pub async fn forgot_password(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<ForgotBody>,
-) -> (StatusCode, Json<serde_json::Value>) {
-    let row: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM users WHERE LOWER(email) = LOWER($1)")
-            .bind(&body.email)
-            .fetch_optional(&state.pool)
-            .await
-            .unwrap_or(None);
-    crate::audit::auth_attempt(
-        &state.pool,
-        row.map(|r| r.0),
-        "auth.reset_requested",
-        &body.email,
-        "ok",
-    )
-    .await;
-    if let Some((user_id,)) = row {
-        let token = mint_session_token();
-        let hash = hash_token(&token);
-        let expires = OffsetDateTime::now_utc() + Duration::minutes(RESET_TTL_MINUTES);
-        let ok = sqlx::query(
-            "INSERT INTO password_resets (id, user_id, token_hash, expires_at) \
-             VALUES ($1, $2, $3, $4)",
-        )
-        .bind(Uuid::now_v7())
-        .bind(user_id)
-        .bind(hash.as_slice())
-        .bind(expires)
-        .execute(&state.pool)
-        .await;
-        if ok.is_ok() {
-            state.mailer.send_reset(&body.email, &token);
-        }
-    }
-    (StatusCode::OK, Json(json!({ "ok": true })))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResetBody {
-    pub token: String,
-    pub new_password: String,
-}
-
-pub async fn reset_password(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<ResetBody>,
-) -> Result<AuthReply, AuthReply> {
-    let actor = None;
-    let result = reset_password_inner(State(state.clone()), Json(body)).await;
-    if let Err((status, _)) = &result {
-        crate::audit::auth_attempt(
-            &state.pool,
-            actor,
-            "auth.password_reset_failed",
-            "",
-            status.as_str(),
-        )
-        .await;
-    }
-    result
-}
-
-async fn reset_password_inner(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<ResetBody>,
-) -> Result<AuthReply, AuthReply> {
-    password_rule(&body.new_password)?;
-    let hash = hash_token(&body.token);
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|error| auth_failure(&error))?;
-    // Lock users first everywhere. Different reset links for the same account
-    // must serialize too, as must a concurrent login or password change.
-    let user: Option<Uuid> = sqlx::query_scalar(
-        "SELECT u.id FROM users u WHERE EXISTS(SELECT 1 FROM password_resets r \
-         WHERE r.user_id = u.id AND r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > now()) FOR UPDATE",
-    ).bind(hash.as_slice()).fetch_optional(&mut *tx).await.map_err(|error| auth_failure(&error))?;
-    let Some(user_id) = user else {
-        return Err(invalid_reset());
-    };
-    // Recheck after obtaining the lock: another request may have consumed it
-    // while this transaction waited for the user row.
-    let consumed = sqlx::query("UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND user_id = $2 AND used_at IS NULL AND expires_at > now()")
-        .bind(hash.as_slice()).bind(user_id).execute(&mut *tx).await.map_err(|error| auth_failure(&error))?;
-    if consumed.rows_affected() == 0 {
-        return Err(invalid_reset());
-    }
-    let new_phc =
-        sentori_argon2_password::PasswordHash::hash(&body.new_password).map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error": "hash_failed"})),
-            )
-        })?;
-    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
-        .bind(new_phc)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|error| auth_failure(&error))?;
-    sqlx::query(
-        "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
-    )
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(|error| auth_failure(&error))?;
-    sqlx::query("DELETE FROM auth_sessions WHERE user_id = $1")
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|error| auth_failure(&error))?;
-    crate::audit::record_in_transaction(
-        &mut tx,
-        None,
-        user_id,
-        "auth.password_reset",
-        "user",
-        &user_id.to_string(),
-        json!({}),
-    )
-    .await
-    .map_err(|error| auth_failure(&error))?;
-    tx.commit().await.map_err(|error| auth_failure(&error))?;
-    Ok((StatusCode::OK, Json(json!({"ok": true}))))
-}
-
-fn invalid_reset() -> AuthReply {
-    (
-        StatusCode::BAD_REQUEST,
-        Json(json!({"error": "invalid_or_expired_token"})),
-    )
-}
-
-/// 32 random bytes, base32 — same entropy family as ingest tokens.
-fn mint_session_token() -> String {
-    use rand::Rng;
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    data_encoding::BASE32_NOPAD
-        .encode(&bytes)
-        .to_ascii_lowercase()
 }
 
 fn unauthorized() -> axum::response::Response {

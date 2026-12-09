@@ -23,7 +23,7 @@ pub async fn list(
     Extension(ctx): Extension<SessionContext>,
     Query(q): Query<AuditQuery>,
 ) -> (StatusCode, Json<Value>) {
-    if !ctx.role.is_superadmin() {
+    if !ctx.role.is_instance_admin() {
         return (
             StatusCode::FORBIDDEN,
             Json(json!({ "error": "superadmin_only" })),
@@ -32,6 +32,7 @@ pub async fn list(
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
     let rows = sqlx::query(
         "SELECT a.id, a.project_id, a.actor_user_id, u.email AS actor_email, \
+                COALESCE(u.role = 'support', false) AS actor_is_support, \
                 a.action, a.target_type, a.target_id, a.payload, a.ip, a.created_at \
          FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id \
          WHERE ($2::uuid IS NULL OR a.project_id = $2) \
@@ -51,6 +52,7 @@ pub async fn list(
                         "projectId": r.get::<Option<uuid::Uuid>, _>("project_id"),
                         "actorUserId": r.get::<Option<uuid::Uuid>, _>("actor_user_id"),
                         "actorEmail": r.get::<Option<String>, _>("actor_email"),
+                        "actorIsSupport": r.get::<bool, _>("actor_is_support"),
                         "action": r.get::<String, _>("action"),
                         "targetType": r.get::<Option<String>, _>("target_type"),
                         "targetId": r.get::<Option<String>, _>("target_id"),

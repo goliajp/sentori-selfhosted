@@ -1,3 +1,4 @@
+import { Spinner } from '../../shared/design/Spinner';
 import { StatusLabel } from '../../shared/design/StatusLabel';
 import { Action, Textarea } from '../../shared/design/controls';
 import { deviceSummary, signalKindLabel } from '../lib/technical-labels';
@@ -39,6 +40,19 @@ import {
   type StripSignal,
 } from '../components/TimelineStrip';
 import { WireframePlayer } from '../components/WireframePlayer';
+
+const stackReasons = new Map<string, import('../i18n/en').MessageKey>([
+  ['requires_api_31', 'issue.requires_api_31'],
+  ['trace_unavailable', 'issue.trace_unavailable'],
+  ['trace_parse_failed', 'issue.trace_parse_failed'],
+  ['trace_read_failed', 'issue.trace_read_failed'],
+  ['trace_access_denied', 'issue.trace_access_denied'],
+  ['trace_too_large', 'issue.trace_too_large'],
+  ['no_crashing_thread_frames', 'issue.no_crashing_thread_frames'],
+  ['no_main_thread_frames', 'issue.no_main_thread_frames'],
+  ['no_exit_stack_for_reason', 'issue.no_exit_stack_for_reason'],
+  ['main_thread_sample_unavailable', 'issue.main_thread_sample_unavailable'],
+]);
 
 type Signal = { t: number; kind: string; data?: Record<string, unknown> };
 
@@ -141,6 +155,8 @@ export function IssueDetailPane({
   const payload = current?.payload as
     | {
         error?: { type?: string; message?: string; stack?: Frame[] };
+        missingStackReason?: string;
+        exitInfo?: { missingStackReason?: string };
         signals?: Signal[];
         device?: Record<string, unknown>;
         /** Present when the SDK had pixel replay running and the
@@ -165,8 +181,9 @@ export function IssueDetailPane({
   }
   if ((!issue && loading) || !issue) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-fg-subtle">
-        …
+      <div role="status" className="flex h-full items-center justify-center text-fg-muted">
+        <Spinner size={24} />
+        <span className="sr-only">{t('shell.loading')}</span>
       </div>
     );
   }
@@ -252,7 +269,7 @@ export function IssueDetailPane({
               {hasStack ? (
                 <StackTrace key={current.id} frames={stack} projectId={issue.projectId} release={current.release} releaseId={releaseNames.get(current.release)?.id} selected={selectedFrame?.eventId===current.id?selectedFrame.index:undefined} onSelect={index=>setSelectedFrame({eventId:current.id,index})} />
               ) : (
-                <PanelEmpty>{t('issue.codeNone')}</PanelEmpty>
+                <PanelEmpty>{t(stackReasons.get(payload?.exitInfo?.missingStackReason ?? payload?.missingStackReason ?? '') ?? 'issue.codeNone')}</PanelEmpty>
               )}
             </Panel>
           </section>

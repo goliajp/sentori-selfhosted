@@ -50,17 +50,47 @@ impl Report {
     }
 }
 
-type AppliedMigration = (i64, Vec<u8>, bool);
+type AppliedMigration = (i64, Vec<u8>, bool, String);
+const MIGRATION_ROWS: &str =
+    "SELECT version, checksum, success, description FROM _sqlx_migrations ORDER BY version";
 
-fn schema_matches(applied: &[AppliedMigration]) -> bool {
-    let expected = crate::expected_migrations();
-    applied.len() == expected.len()
-        && applied
-            .iter()
-            .zip(expected)
-            .all(|((version, checksum, success), wanted)| {
-                *success && *version == wanted.version && hex::encode(checksum) == wanted.checksum
-            })
+fn schema_compatibility(applied: &[AppliedMigration]) -> Result<(), &'static str> {
+    static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("../../core/migrations");
+    let mut rows = applied.iter();
+    for migration in MIGRATIONS.iter() {
+        let Some((version, checksum, success, _)) = rows.next() else {
+            return Err("schema_migrations_pending");
+        };
+        if *version != migration.version {
+            return Err("schema_migration_history_gap");
+        }
+        if !success {
+            return Err("schema_migration_failed");
+        }
+        if checksum.as_slice() != migration.checksum.as_ref() {
+            return Err("schema_checksum_mismatch");
+        }
+    }
+    for (_, _, success, description) in rows {
+        if !success {
+            return Err("schema_migration_failed");
+        }
+        if description.split([' ', '_']).next() != Some("expand") {
+            return Err("schema_future_migration_incompatible");
+        }
+    }
+    Ok(())
+}
+
+/// Check the SQLx ledger without applying migrations. A fresh database needs migration.
+pub async fn serving_schema(pool: &PgPool) -> Result<(), &'static str> {
+    match sqlx::query_as(MIGRATION_ROWS).fetch_all(pool).await {
+        Ok(rows) => schema_compatibility(&rows),
+        Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some("42P01") => {
+            Err("schema_migrations_pending")
+        }
+        Err(_) => Err("schema_metadata_unavailable"),
+    }
 }
 
 /// Inspect one instance. `None` means the caller could not establish a database
@@ -134,10 +164,7 @@ async fn read_metadata(pool: &PgPool) -> Result<Metadata, sqlx::Error> {
     sqlx::query("SET LOCAL statement_timeout = '3s'")
         .execute(&mut *tx)
         .await?;
-    let migrations =
-        sqlx::query_as("SELECT version, checksum, success FROM _sqlx_migrations ORDER BY version")
-            .fetch_all(&mut *tx)
-            .await?;
+    let migrations = sqlx::query_as(MIGRATION_ROWS).fetch_all(&mut *tx).await?;
     let instances =
         sqlx::query_as("SELECT operating_mode, initialized_at IS NOT NULL FROM instance_settings")
             .fetch_all(&mut *tx)
@@ -173,7 +200,7 @@ fn missing_metadata(report: &mut Report) {
 }
 
 fn add_metadata(report: &mut Report, data: Metadata) {
-    if schema_matches(&data.migrations) {
+    if schema_compatibility(&data.migrations).is_ok() {
         report.add("schema", Status::Pass, "schema_matches_binary");
     } else {
         report.add("schema", Status::Fail, "schema_mismatch");
@@ -222,20 +249,45 @@ mod tests {
                     m.version,
                     hex::decode(m.checksum).expect("embedded hex"),
                     true,
+                    String::new(),
                 )
             })
             .collect();
-        assert!(schema_matches(&good));
+        assert!(schema_compatibility(&good).is_ok());
         let mut changed = good.clone();
         changed[0].2 = false;
-        assert!(!schema_matches(&changed));
+        assert!(schema_compatibility(&changed).is_err());
         changed[0].2 = true;
         changed[0].1.push(0);
-        assert!(!schema_matches(&changed));
-        assert!(!schema_matches(&good[1..]));
+        assert!(schema_compatibility(&changed).is_err());
+        assert!(schema_compatibility(&good[1..]).is_err());
         let mut extra = good;
-        extra.push((99999, vec![], true));
-        assert!(!schema_matches(&extra));
+        for description in ["expand new", "expand_another"] {
+            extra.push((
+                extra
+                    .last()
+                    .expect("fixture includes embedded migrations")
+                    .0
+                    + 1,
+                vec![],
+                true,
+                description.into(),
+            ));
+            assert!(schema_compatibility(&extra).is_ok());
+        }
+        for description in ["contract old", "unmarked"] {
+            extra
+                .last_mut()
+                .expect("fixture includes appended migration")
+                .3 = description.into();
+            assert!(schema_compatibility(&extra).is_err());
+        }
+        let last = extra
+            .last_mut()
+            .expect("fixture includes appended migration");
+        last.3 = "expand old".into();
+        last.2 = false;
+        assert!(schema_compatibility(&extra).is_err());
     }
 
     #[tokio::test]

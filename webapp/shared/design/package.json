@@ -1,0 +1,186 @@
+{
+  "name": "@golia/ui",
+  "version": "0.1.1",
+  "description": "GOLIA shared React controls, themes and workbench layouts.",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./Checkbox": {
+      "types": "./lib/Checkbox.d.ts",
+      "import": "./lib/Checkbox.js"
+    },
+    "./Dialog": {
+      "types": "./lib/Dialog.d.ts",
+      "import": "./lib/Dialog.js"
+    },
+    "./DocumentTabs": {
+      "types": "./lib/DocumentTabs.d.ts",
+      "import": "./lib/DocumentTabs.js"
+    },
+    "./FieldFeedback": {
+      "types": "./lib/FieldFeedback.d.ts",
+      "import": "./lib/FieldFeedback.js"
+    },
+    "./FileInput": {
+      "types": "./lib/FileInput.d.ts",
+      "import": "./lib/FileInput.js"
+    },
+    "./Flow": {
+      "types": "./lib/Flow.d.ts",
+      "import": "./lib/Flow.js"
+    },
+    "./Metric": {
+      "types": "./lib/Metric.d.ts",
+      "import": "./lib/Metric.js"
+    },
+    "./Picker": {
+      "types": "./lib/Picker.d.ts",
+      "import": "./lib/Picker.js"
+    },
+    "./ResourceLabel": {
+      "types": "./lib/ResourceLabel.d.ts",
+      "import": "./lib/ResourceLabel.js"
+    },
+    "./SegmentedControl": {
+      "types": "./lib/SegmentedControl.d.ts",
+      "import": "./lib/SegmentedControl.js"
+    },
+    "./Spinner": {
+      "types": "./lib/Spinner.d.ts",
+      "import": "./lib/Spinner.js"
+    },
+    "./StatusLabel": {
+      "types": "./lib/StatusLabel.d.ts",
+      "import": "./lib/StatusLabel.js"
+    },
+    "./Surface": {
+      "types": "./lib/Surface.d.ts",
+      "import": "./lib/Surface.js"
+    },
+    "./TabMenu": {
+      "types": "./lib/TabMenu.d.ts",
+      "import": "./lib/TabMenu.js"
+    },
+    "./Tabs": {
+      "types": "./lib/Tabs.d.ts",
+      "import": "./lib/Tabs.js"
+    },
+    "./Tooltip": {
+      "types": "./lib/Tooltip.d.ts",
+      "import": "./lib/Tooltip.js"
+    },
+    "./WorkbenchLayout": {
+      "types": "./lib/WorkbenchLayout.d.ts",
+      "import": "./lib/WorkbenchLayout.js"
+    },
+    "./WorkspaceLayout": {
+      "types": "./lib/WorkspaceLayout.d.ts",
+      "import": "./lib/WorkspaceLayout.js"
+    },
+    "./actions.css": "./actions.css",
+    "./choices.css": "./choices.css",
+    "./controls.css": "./controls.css",
+    "./controls": {
+      "types": "./lib/controls.d.ts",
+      "import": "./lib/controls.js"
+    },
+    "./dialog.css": "./dialog.css",
+    "./feedback.css": "./feedback.css",
+    "./file-messages": {
+      "types": "./lib/file-messages.d.ts",
+      "import": "./lib/file-messages.js"
+    },
+    "./file-model": {
+      "types": "./lib/file-model.d.ts",
+      "import": "./lib/file-model.js"
+    },
+    "./files.css": "./files.css",
+    "./flow.css": "./flow.css",
+    "./metrics.css": "./metrics.css",
+    "./picker-messages": {
+      "types": "./lib/picker-messages.d.ts",
+      "import": "./lib/picker-messages.js"
+    },
+    "./releases.css": "./releases.css",
+    "./segmented.css": "./segmented.css",
+    "./selection-model": {
+      "types": "./lib/selection-model.d.ts",
+      "import": "./lib/selection-model.js"
+    },
+    "./selection.css": "./selection.css",
+    "./self-hosted.css": "./self-hosted.css",
+    "./tab-actions": {
+      "types": "./lib/tab-actions.d.ts",
+      "import": "./lib/tab-actions.js"
+    },
+    "./team.css": "./team.css",
+    "./tokens.css": "./tokens.css",
+    "./workbench.css": "./workbench.css",
+    "./workspace.css": "./workspace.css"
+  },
+  "files": [
+    "Checkbox.tsx",
+    "Dialog.tsx",
+    "DocumentTabs.tsx",
+    "FieldFeedback.tsx",
+    "FileInput.tsx",
+    "Flow.tsx",
+    "Metric.tsx",
+    "Picker.tsx",
+    "ResourceLabel.tsx",
+    "SegmentedControl.tsx",
+    "Spinner.tsx",
+    "StatusLabel.tsx",
+    "Surface.tsx",
+    "TabMenu.tsx",
+    "Tabs.tsx",
+    "Tooltip.tsx",
+    "WorkbenchLayout.tsx",
+    "WorkspaceLayout.tsx",
+    "actions.css",
+    "choices.css",
+    "controls.css",
+    "controls.tsx",
+    "dialog.css",
+    "feedback.css",
+    "file-messages.ts",
+    "file-model.ts",
+    "files.css",
+    "flow.css",
+    "metrics.css",
+    "picker-messages.ts",
+    "releases.css",
+    "segmented.css",
+    "selection-model.ts",
+    "selection.css",
+    "self-hosted.css",
+    "tab-actions.ts",
+    "team.css",
+    "tokens.css",
+    "workbench.css",
+    "workspace.css",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "ORIGIN.json",
+    "README.md",
+    "lib",
+    "build.mjs",
+    "tsconfig.build.json"
+  ],
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^1.31.0"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4"
+  }
+}

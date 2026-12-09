@@ -127,11 +127,26 @@ enum Cmd {
     },
     /// Show current schema version + pending migrations.
     Status,
+    /// Second-factor recovery for an account that lost its device.
+    Mfa {
+        #[command(subcommand)]
+        cmd: MfaCmd,
+    },
     /// Read-only instance diagnostics; exit 0 pass, 1 warning, 2 fail, 3 unknown.
     Healthcheck {
         /// Persistent blob directory; defaults to `SENTORI_ATTACHMENT_STORE=fs:...`.
         #[arg(long)]
         blob_dir: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum MfaCmd {
+    /// Remove an account's second factor and recovery codes and end its sessions.
+    Reset {
+        /// Email of the account.
+        #[arg(long)]
+        email: String,
     },
 }
 
@@ -232,6 +247,9 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::Import { input } => commands::import::run(&pool, &input, cli.quiet).await?,
         Cmd::Status => commands::status::run(&pool).await?,
+        Cmd::Mfa {
+            cmd: MfaCmd::Reset { email },
+        } => commands::mfa::reset(&pool, &email, cli.quiet).await?,
     }
     Ok(())
 }

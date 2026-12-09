@@ -45,7 +45,7 @@ pub async fn configure(
     Path(project): Path<Uuid>,
     Json(body): Json<Configure>,
 ) -> Result<Json<Value>, Error> {
-    if !ctx.role.is_superadmin() {
+    if !ctx.role.is_instance_admin() {
         return Err(error(StatusCode::FORBIDDEN, "owner_required"));
     }
     let vault = state

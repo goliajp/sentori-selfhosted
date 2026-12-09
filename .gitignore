@@ -107,3 +107,18 @@ __pycache__/
 /scripts/devenv/workbench/vis/ab/*.zip
 # Approved brand handoff is an input to the portable source kit.
 !/scripts/devenv/workbench/vis/ab/sentori-brand-1.0.zip
+
+# Standalone developer tool; never part of the runtime iOS SDK.
+sdk/native/ios/Lint/.build/
+sdk/native/ios/Lint/.swiftpm/
+
+# Standalone Kotlin developer analyzer.
+sdk/native/android/lint/.gradle/
+sdk/native/android/lint/build/
+
+# Generated analyzer distributions; package metadata and recipes are tracked.
+sdk/cli/analyzers/*/bin/
+sdk/cli/analyzers/*/lib/
+sdk/cli/analyzers/*/licenses/
+sdk/cli/analyzers/*/build.json
+sdk/cli/analyzers/*/verify.mjs

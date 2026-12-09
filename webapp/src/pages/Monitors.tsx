@@ -12,7 +12,7 @@ import { TelemetryChart } from '../components/TelemetryChart';
 import { useShell } from '../App';
 import { ErrorBanner, Select, TimeAgo } from '../components/ui';
 import { useT } from '../i18n';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, isInstanceAdmin } from '../lib/api';
 import { commandId } from '../lib/team-contract';
 import { formatApiError } from '../lib/useAsyncData';
 import { useScopedAsyncData } from '../lib/useScopedAsyncData';
@@ -32,7 +32,7 @@ function useCommand(project: string, saved: () => void) {
 }
 export default function MonitorsPage() {
   const { activeProject, me } = useShell(), t = useT();
-  return activeProject ? <Monitors key={activeProject.id} project={activeProject.id} owner={me.role === 'superadmin'}/> : <div className="production-page"><Heading title={t('monitor.title')}/><Surface><WorkbenchEmpty title={t('team.chooseProject')} action={<Link className="text-link" to="/projects">{t('nav.projects')}</Link>}/></Surface></div>;
+  return activeProject ? <Monitors key={activeProject.id} project={activeProject.id} owner={isInstanceAdmin(me.role)}/> : <div className="production-page"><Heading title={t('monitor.title')}/><Surface><WorkbenchEmpty title={t('team.chooseProject')} action={<Link className="text-link" to="/projects">{t('nav.projects')}</Link>}/></Surface></div>;
 }
 function Monitors({ project, owner }: { project: string; owner: boolean }) {
   const currentSearchParams=useDocumentSearchParams();

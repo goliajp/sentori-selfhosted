@@ -14,6 +14,7 @@ final class SentoriPendingCrashTests: XCTestCase {
         super.setUp()
         SentoriTransport.__resetForTests()
         SentoriConfig.__resetForTests()
+        SentoriCrashHandler.setConfig([:])
         // The pending directory is one place on disk shared by every
         // test in the process, and `SentoriCrashHandlerTests` writes
         // there too. Without this, one test drains another's crash and
@@ -82,6 +83,15 @@ final class SentoriPendingCrashTests: XCTestCase {
         // The dashboard reads this to tell "the app died" from "the
         // app noticed".
         XCTAssertEqual(payload["nativeCrash"] as? Bool, true)
+    }
+
+    func testWatchdogThreadIsNeverReportedAsTheBlockedThread() throws {
+        var legacy = onDisk
+        legacy["tags"] = ["source": "sentori.hangWatchdog.no-sampler"]
+        let payload = try XCTUnwrap(SentoriPendingCrash.toWire(legacy)["payload"] as? [String: Any])
+        let error = try XCTUnwrap(payload["error"] as? [String: Any])
+        XCTAssertEqual((error["stack"] as? [[String: Any]])?.count, 0)
+        XCTAssertEqual(payload["missingStackReason"] as? String, "main_thread_sample_unavailable")
     }
 
     func testAMissingErrorStillProducesAReportableEvent() throws {

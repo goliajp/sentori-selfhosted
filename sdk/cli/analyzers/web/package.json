@@ -1,0 +1,44 @@
+{
+  "name": "@goliapkg/sentori-lint-web",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Framework-aware web and mini-program analyzer for Sentori CLI",
+  "license": "Apache-2.0 OR MIT",
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "dependencies": {
+    "oxlint": "1.92.0",
+    "eslint": "10.14.0",
+    "@babel/core": "8.1.0",
+    "@babel/eslint-parser": "8.0.7",
+    "eslint-plugin-vue": "10.12.0",
+    "vue-eslint-parser": "10.4.2",
+    "eslint-plugin-solid": "0.18.1",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "@vue/compiler-dom": "3.5.45",
+    "@babel/parser": "8.1.0",
+    "oxlint-tsgolint": "7.0.2006"
+  },
+  "files": [
+    "src/",
+    "README.md"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    "./catalog": "./src/catalog.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test test/engine.test.mjs",
+    "prepack": "node src/verify-package.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goliajp/sentori-selfhosted.git",
+    "directory": "sdk/cli/analyzers/web"
+  },
+  "author": "GOLIA K.K. <takagi@golia.jp> (https://golia.jp)"
+}

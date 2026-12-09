@@ -1,5 +1,45 @@
 # @goliapkg/sentori-cli
 
+## 1.14.0
+
+- Expand the explicitly installed web addon to 75 rules, including render-time state updates, props immutability, button/link safety, WXML Boolean/condition strings and six imported-type checks.
+- Add opt-in `type_aware = true` with bundled type-analysis binaries, explicit per-file coverage and full-scan/cache guards.
+- Correct upstream scope, numeric precision and control-flow differences using selective AST validation; reuse ESLint configuration, load framework plugins on demand and run React Compiler checks through the validated stable native port.
+- Add locked stable upstream source, coverage and performance comparison tooling. Web 0.2 requires reviewed baseline migration; native-only installs and baseline policy are unchanged.
+
+## 1.13.1
+
+- Install only native analyzers by default. Web/mini-program lint users explicitly add `@goliapkg/sentori-lint-web@0.1.0`; missing-addon errors include the installation command. Swift optional dependencies remain enabled.
+
+## 1.13.0
+
+- Add opt-in web/mini-program lint with 63 stable rule IDs, separate React/Preact/Solid/Vue profiles, Vue SFC template checks and WeChat WXML/WXS checks.
+- Provide a pinned npm analyzer, original UTF-16 locations, shared JSON/SARIF/baseline/allowance policies, content-hash caching and conservative incremental rescans on policy/manifest changes. Web analysis requires Node 22.18+ on 22.x, or 24.11+.
+
+- Support optional `count` caps on reviewed rule/file allowances. Overflow remains unsuppressed in text/JSON/SARIF and cannot enter a baseline; overlapping allowances use the strictest cap. Existing unlimited allowances and baselines remain compatible.
+
+## 1.11.0
+
+- Ship fixed-version Swift analyzer packages for macOS arm64 and Linux x64, plus the complete Kotlin JVM distribution. Resolve them automatically from the npm installation; Kotlin requires Java 17+.
+- Preserve explicit analyzer overrides and the existing ruleset/baseline format. No compiler or local source checkout is required for normal lint checks.
+- Drain stdout before exiting so large JSON/SARIF reports remain complete through pipes, including exit code 1.
+
+## 1.10.0
+
+### Minor Changes
+
+- Add `sentori lint` for Swift and Kotlin with standalone SwiftSyntax 604.0.0 and
+  Kotlin PSI 2.4.21 analyzers. Check forced operations, coroutine/concurrency escape
+  hatches, function and file lengths, parameter policies and Android Kotlin style.
+- Report text, JSON and SARIF with UTF-16 locations. Ratchet rule/file counts,
+  enforce independent hard limits, and require reviewed concurrency allowances.
+  Test files participate only in function length; generated exclusions apply to all rules.
+- Default parameter and Android style policies to warnings. Preview 0.3.0 requires
+  an explicit migration from older baselines and verifies both analyzer protocols.
+- Preserve Swift-only toolchain formatting; mixed/Kotlin `--fix` requests fail
+  before modifying sources. Runtime SDK dependencies are unchanged.
+- Add `issue list --limit` and `--offset` and retain pagination metadata in JSON.
+
 ## 1.9.0
 
 - Add durable issue watch, structured evidence reads, and diagnostic attachment tools to MCP. Preserve Markdown bundle compatibility and support cancellation and structured errors.

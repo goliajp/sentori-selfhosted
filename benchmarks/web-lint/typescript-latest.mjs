@@ -1,0 +1,11 @@
+// Keep the TypeScript latest lane separate from typescript-eslint's supported peer range.
+import{mkdtempSync,writeFileSync,readFileSync,symlinkSync,rmSync,mkdirSync}from'node:fs';import{tmpdir}from'node:os';import{join,resolve,dirname}from'node:path';import{createRequire}from'node:module';import{spawnSync}from'node:child_process';import assert from'node:assert/strict';
+const require=createRequire(new URL('./tools/typescript-latest/package.json',import.meta.url)),ts=dirname(require.resolve('typescript/package.json')),version=JSON.parse(readFileSync(join(ts,'package.json'))).version;
+assert.equal(version,'7.0.2');const root=mkdtempSync(join(tmpdir(),'sentori-ts-latest-'));
+try{
+ writeFileSync(join(root,'package.json'),'{"type":"module"}');writeFileSync(join(root,'tsconfig.json'),JSON.stringify({compilerOptions:{strict:true,target:'ESNext',module:'ESNext',moduleResolution:'Bundler',noEmit:true,types:[]},include:['*.ts']}));
+ writeFileSync(join(root,'lib.ts'),'export async function load(){return 1}');writeFileSync(join(root,'app.ts'),'import{load}from"./lib";load();');symlinkSync(resolve('benchmarks/web-lint/tools/typescript-latest/node_modules'),join(root,'node_modules'),'dir');
+ const compiler=spawnSync(process.execPath,[join(ts,'bin/tsc'),'--noEmit','--pretty','false'],{cwd:root,encoding:'utf8',timeout:120_000});assert.equal(compiler.status,0,compiler.stderr+compiler.stdout);
+ const analyzer=spawnSync(process.execPath,[resolve('sdk/cli/analyzers/web/src/main.mjs')],{cwd:root,input:JSON.stringify({version:1,files:['app.ts','lib.ts'],typeAware:true,projects:[{path:'**',framework:'javascript'}]}),encoding:'utf8',timeout:120_000});assert.equal(analyzer.status,0,analyzer.stderr);const report=JSON.parse(analyzer.stdout);assert(report.diagnostics.some(d=>d.rule==='TSTYPE001'&&d.path==='app.ts'));
+ const out=resolve('output/web-lint-comparison');mkdirSync(out,{recursive:true});writeFileSync(join(out,'typescript-latest.json'),JSON.stringify({typescript:version,compilerExitCode:compiler.status,report,limitation:'A compatibility smoke case, not complete TypeScript 7 coverage. typescript-eslint remains on its declared supported 6.0.3 lane.'},null,2)+'\n');console.log('PASS TypeScript '+version+': compiler accepts imported Promise program; lint reports the unhandled call');
+}finally{rmSync(root,{recursive:true,force:true});}

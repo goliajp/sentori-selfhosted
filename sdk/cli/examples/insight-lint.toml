@@ -1,0 +1,32 @@
+version = 1
+include = ["insight-ios/**", "insight-android/**", "insight-common-ios/**", "insight-common-android/**"]
+exclude = ["insight-consumer-*/**"]
+# Test files participate in function-length checks only.
+tests = ["insight-common-ios/Tests/**", "**/*Tests.swift", "**/*Test.swift", "**/src/test/**", "**/src/androidTest/**", "insight-common-android/contract/src/**"]
+# Case-insensitive regular expressions matched against repository-relative paths.
+excludePathRegex = ["generated"]
+
+[rules]
+SWSAFE001 = "error"
+SWSAFE002 = "error"
+SWCON001 = "error"
+SWCON002 = "error"
+SWCON003 = "error"
+SWMAINT001 = "error"
+SWMAINT002 = "error"
+SWSAFE003 = "error"
+SWAPI001 = "warn"
+SWAPI002 = "warn"
+KTSAFE001 = "error"
+KTCON001 = "error"
+KTCON002 = "error"
+KTMAINT001 = "error"
+KTMAINT002 = "error"
+KTAPI001 = "warn"
+KTAPI002 = "warn"
+AKS001 = "warn"
+AKS002 = "warn"
+AKS003 = "warn"
+
+# Allowances use [[allow]] entries with rule, path, and a nonempty reason.
+# Add only reviewed exceptions. No source comment can suppress a finding.

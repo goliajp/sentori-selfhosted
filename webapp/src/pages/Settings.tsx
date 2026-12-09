@@ -1,7 +1,5 @@
 import { StatusLabel } from '../../shared/design/StatusLabel';
 import { Checkbox } from "../../shared/design/Checkbox";
-import { AuthenticationMode } from '../components/AuthenticationMode';
-import { canUse } from '../lib/system-contract';
 import { Tabs } from "../../shared/design/Tabs";
 import { Dialog } from "../../shared/design/Dialog";
 import { Heading, Surface } from "../../shared/design/Surface";
@@ -21,27 +19,30 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import { useShell } from '../App';
 import { Button, DataTable, ErrorBanner, Field, Input, Panel, Select, TimeAgo, clsx, formatAbsolute, formatRelative } from '../components/ui';
-import { useLocale, useSetLocale, useT } from '../i18n';
+import { useLocale, useT } from '../i18n';
 import {
   api,
+  isInstanceAdmin,
   type AuditRow,
   type NotificationPref,
   type TokenRow,
-  type UserRow,
 } from '../lib/api';
 import { formatApiError, useAsyncData } from '../lib/useAsyncData';
 import { useScopedAsyncData } from '../lib/useScopedAsyncData';
 import InstanceSettings from './Instance';
+import { AccountTab } from './SettingsAccount';
+import { UsersTab } from './SettingsUsers';
 
 type Tab = 'account' | 'audit' | 'instance' | 'notifications' | 'tokens' | 'users';
 
 export default function SettingsPage() {
   const t = useT();
   const { me } = useShell();
-  const owner = me.role === 'superadmin';
-  const tabs: Tab[] = owner
+  const tabs: Tab[] = me.role === 'superadmin'
     ? ['tokens', 'users', 'notifications', 'audit', 'instance', 'account']
-    : ['tokens', 'notifications', 'instance', 'account'];
+    : isInstanceAdmin(me.role)
+      ? ['tokens', 'notifications', 'audit', 'instance', 'account']
+      : ['tokens', 'notifications', 'instance', 'account'];
   // The tab lives in the URL, not in component state: a settings
   // section you cannot link to is a section nobody can point a
   // colleague at, and it is also one no screenshot sweep can reach.
@@ -138,75 +139,6 @@ function ProjectTokens({ projectId, projectName }: { projectId: string; projectN
   </div>;
 }
 
-function UsersTab() {
-  const t = useT();
-  const { projects } = useShell();
-  const system = useAsyncData(() => api.systemInfo(), []);
-  const manage = canUse(system.data, 'members.manage');
-  const { data, error, loading, reload, setData } = useAsyncData(() => api.listUsers(), []);
-  const [creating, setCreating] = useState(false), [managingId, setManagingId] = useState<string | null>(null), [deleting, setDeleting] = useState<UserRow | null>(null);
-  const [email, setEmail] = useState(''), [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false), [failure, setFailure] = useState<string | null>(null);
-  const users = data?.users ?? [], managing = users.find(user => user.id === managingId);
-  async function create(event: React.FormEvent) {
-    event.preventDefault(); if (busy || !manage) return;
-    setBusy(true); setFailure(null);
-    try { await api.createUser(email.trim(), password); setPassword(''); setCreating(false); reload(); }
-    catch (error) { setFailure(formatApiError(error)); }
-    finally { setBusy(false); }
-  }
-  async function assign(projectId: string, checked: boolean) {
-    if (!managing || busy) return;
-    const userId = managing.id;
-    setBusy(true); setFailure(null);
-    try {
-      if (checked) await api.assignProject(userId, projectId); else await api.unassignProject(userId, projectId);
-      setData(current => current && ({users:current.users.map(user => user.id !== userId ? user : {...user, projects:checked ? [...new Set([...user.projects, projectId])] : user.projects.filter(id => id !== projectId)})}));
-    } catch (error) { setFailure(formatApiError(error)); }
-    finally { setBusy(false); }
-  }
-  async function remove() {
-    if (!deleting || busy || !manage) return;
-    setBusy(true); setFailure(null);
-    try { await api.deleteUser(deleting.id); setDeleting(null); reload(); }
-    catch (error) { setFailure(formatApiError(error)); }
-    finally { setBusy(false); }
-  }
-  return <>
-    {system.error && <ErrorBanner reason={system.error}>{t('instance.loadFailed')}</ErrorBanner>}
-    {system.data?.deployment === 'cloud' && <p className="mb-4 text-sm text-fg-muted">{t('auth.cloudMembers')}</p>}
-    <Surface title={t('settings.tab.users')} body={false} action={manage && <DesignButton variant="primary" onClick={() => {setEmail(''); setPassword(''); setFailure(null); setCreating(true);}}>{t('settings.createAdmin')}</DesignButton>}>
-      {error && <div className="surface-body"><ErrorBanner reason={error}>{t('settings.usersLoadFailed')}</ErrorBanner><DesignButton onClick={reload}>{t('common.retry')}</DesignButton></div>}
-      {loading && !data ? <p className="surface-body" role="status">{t('shell.loading')}</p> : <DataTable<UserRow> appearance="design" rows={users} rowKey={user => user.id} columns={[
-        {key:'email', label:t('settings.adminEmail')},
-        {key:'role', label:t('settings.colRole'), render:user => <span title={t(user.role === 'superadmin' ? 'settings.roleOwnerScope' : 'settings.roleAdminScope')}>{t(user.role === 'superadmin' ? 'shell.roleOwner' : 'shell.roleAdmin')}</span>},
-        {key:'projects', label:t('settings.fieldProject'), render:user => user.role === 'superadmin' ? t('settings.allProjects') : String(user.projects.length)},
-        {key:'lastLoginAt', label:t('settings.colLastLogin'), render:user => user.lastLoginAt ? <TimeAgo iso={user.lastLoginAt} /> : '—'},
-        {key:'actions', label:t('settings.colAction'), align:'right', render:user => user.role === 'admin' && <div className="flex justify-end gap-2"><DesignButton small onClick={() => {setFailure(null); setManagingId(user.id);}}>{t('settings.manageAccess')}</DesignButton>{manage && <DesignButton small variant="danger" onClick={() => {setFailure(null); setDeleting(user);}}>{t('common.delete')}</DesignButton>}</div>},
-      ]} />}
-    </Surface>
-    {manage && <Dialog open={creating} title={t('settings.createAdmin')} closeLabel={t('common.close')} onClose={() => {if (!busy) {setCreating(false); setPassword('');}}} footer={<><DesignButton disabled={busy} onClick={() => {setCreating(false); setPassword('');}}>{t('common.close')}</DesignButton><DesignButton type="submit" form="create-member" busy={busy} variant="primary">{t('settings.createAdmin')}</DesignButton></>}>
-      <form id="create-member" className="form-stack" onSubmit={create}>
-        <Field label={t('settings.adminEmail')}><Input type="email" autoComplete="off" required value={email} disabled={busy} onChange={event => setEmail(event.target.value)} /></Field>
-        <Field label={t('settings.initialPassword')}><Input type="password" autoComplete="new-password" required minLength={8} value={password} disabled={busy} onChange={event => setPassword(event.target.value)} /></Field>
-        {failure && <ErrorBanner reason={failure}>{t('settings.memberActionFailed')}</ErrorBanner>}
-      </form>
-    </Dialog>}
-    <Dialog open={managing !== undefined} title={t('settings.manageAccess')} closeLabel={t('common.close')} onClose={() => {if (!busy) setManagingId(null);}} footer={<DesignButton disabled={busy} onClick={() => setManagingId(null)}>{t('common.close')}</DesignButton>}>
-      <p className="break-all mb-4">{managing?.email}</p>
-      <fieldset className="form-stack" disabled={busy}><legend className="field-label mb-3">{t('settings.fieldProject')}</legend>
-        {projects.length === 0 && <p>{t('table.empty')}</p>}
-        {projects.map(project => <Checkbox key={project.id} disabled={busy} checked={managing?.projects.includes(project.id) ?? false} onChange={nextChecked => void assign(project.id, nextChecked)} label={project.name}/>)}
-      </fieldset>
-      {failure && <ErrorBanner reason={failure}>{t('settings.memberActionFailed')}</ErrorBanner>}
-    </Dialog>
-    {manage && <Dialog open={deleting !== null} title={t('common.delete')} closeLabel={t('common.close')} onClose={() => {if (!busy) setDeleting(null);}} footer={<><DesignButton disabled={busy} onClick={() => setDeleting(null)}>{t('common.close')}</DesignButton><DesignButton busy={busy} variant="danger" onClick={() => void remove()}>{t('common.delete')}</DesignButton></>}>
-      <p className="break-words">{t('settings.deleteAdminConfirm', {email:deleting?.email ?? ''})}</p>
-      {failure && <ErrorBanner reason={failure}>{t('settings.memberActionFailed')}</ErrorBanner>}
-    </Dialog>}
-  </>;
-}
-
 function AuditTab() {
   const t = useT();
   const { data, error } = useAsyncData(() => api.listAudit(200), []);
@@ -243,7 +175,10 @@ function AuditTab() {
               label: t('settings.colActor'),
               width: '240px',
               render: (r) => (
-                <span className="text-fg-muted">{r.actorEmail ?? '—'}</span>
+                <span className="text-fg-muted">
+                  {r.actorEmail ?? '—'}
+                  {r.actorIsSupport && <span className="ml-2 text-xs text-fg-subtle">{t('shell.roleSupport')}</span>}
+                </span>
               ),
             },
             {
@@ -283,42 +218,6 @@ function AuditTab() {
       </Surface>
     </div>
   );
-}
-
-function AccountTab() {
-  const t = useT(), locale = useLocale(), setLocale = useSetLocale();
-  const { me } = useShell();
-  const [current, setCurrent] = useState(''), [next, setNext] = useState(''), [repeat, setRepeat] = useState('');
-  const [saved, setSaved] = useState(false), [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [mismatch, setMismatch] = useState(false);
-  async function save(event: React.FormEvent) {
-    event.preventDefault(); if (busy) return;
-    setSaved(false); setFailure(null); setMismatch(next !== repeat);
-    if (next !== repeat) return;
-    setBusy(true);
-    try { await api.changePassword(current, next); setCurrent(''); setNext(''); setRepeat(''); setSaved(true); }
-    catch (error) { setFailure(formatApiError(error)); }
-    finally { setBusy(false); }
-  }
-  return <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-    <div className="grid gap-5">
-      <Surface title={t('settings.tab.account')}>
-        <dl className="grid gap-4 text-sm"><div><dt className="muted">{t('auth.email')}</dt><dd className="mt-2 break-all">{me.email}</dd></div><div><dt className="muted">{t('settings.colRole')}</dt><dd className="mt-2">{t(me.role === 'superadmin' ? 'shell.roleOwner' : 'shell.roleAdmin')}</dd></div></dl>
-      </Surface>
-      <Surface title={t('settings.language')}><Field label={t('settings.language')}><Select value={locale} onChange={e => setLocale(e.target.value as typeof locale)}><option value="en">English</option><option value="ja">日本語</option><option value="zh">简体中文</option></Select></Field></Surface>
-    </div>
-    <Surface title={t('settings.changePassword')}><AuthenticationMode account>
-      <form className="form-stack" onSubmit={save}>
-        <Field label={t('settings.currentPassword')}><Input type="password" autoComplete="current-password" required value={current} disabled={busy} onChange={e => { setCurrent(e.target.value); setSaved(false); }} /></Field>
-        <Field label={t('settings.newPassword')} hint={t('settings.passwordSessionHint')}><Input type="password" autoComplete="new-password" required minLength={12} value={next} disabled={busy} onChange={e => { setNext(e.target.value); setSaved(false); setMismatch(false); }} /></Field>
-        <Field label={t('auth.confirm')} error={mismatch ? t('auth.passwordsDiffer') : undefined}><Input type="password" autoComplete="new-password" required minLength={12} value={repeat} disabled={busy} onChange={e => { setRepeat(e.target.value); setSaved(false); setMismatch(false); }} /></Field>
-        {failure && <ErrorBanner reason={failure}>{t('settings.passwordFailed')}</ErrorBanner>}
-        {saved && <p role="status" className="text-sm text-ok">{t('settings.saved')}</p>}
-        <DesignButton type="submit" variant="primary" busy={busy}>{t('settings.changePassword')}</DesignButton>
-      </form>
-    </AuthenticationMode></Surface>
-  </div>;
 }
 
 /**

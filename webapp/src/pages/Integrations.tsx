@@ -10,7 +10,7 @@ import { Badge, Button, Field, Input } from '../../shared/design/controls';
 import { Dialog } from '../../shared/design/Dialog';
 import { useShell } from '../App';
 import { useT } from '../i18n';
-import { api } from '../lib/api';
+import { api, isInstanceAdmin } from '../lib/api';
 import { commandId } from '../lib/team-contract';
 import { useScopedAsyncData } from '../lib/useScopedAsyncData';
 import { integrationKinds, integrationEvents, type Integration, type IntegrationKind, type IntegrationSettings, type Delivery } from '../lib/integration-contract';
@@ -25,7 +25,7 @@ export default function IntegrationsPage() {
 function Integrations({ project }: { project: string }) {
   const t = useT(), { me } = useShell(), list = useScopedAsyncData(project, () => api.listIntegrations(project));
   const [editor, setEditor] = useState<IntegrationKind | null>(null), [test, setTest] = useState<Integration | null>(null), [revision, setRevision] = useState(0), [queued, setQueued] = useState(false);
-  const icons = { email: Mail, webhook: Webhook, github: GitPullRequest, jira: Link2 }, owner = me.role === 'superadmin';
+  const icons = { email: Mail, webhook: Webhook, github: GitPullRequest, jira: Link2 }, owner = isInstanceAdmin(me.role);
   return <div className="production-page team-page"><Heading title={t('integration.title')} description={t('integration.description')}/><div className="team-toolbar"><p className="muted text-sm">{t('integration.configuredHint')}</p><Button onClick={() => { list.reload(); setRevision(v => v + 1); }}>{t('team.refresh')}</Button></div>
     {list.error && <ErrorBanner reason={list.error}>{t('team.failed')}</ErrorBanner>}{list.loading && <p role="status">{t('shell.loading')}</p>}{list.data && !list.data.vaultConfigured && <p className="mb-4">{t('team.vaultRequired')}</p>}
     {list.data && <div className="team-integration-grid">{integrationKinds.map(kind => { const item = list.data!.integrations.find(i => i.kind === kind), Icon = icons[kind], destination = item?.summary.repository || item?.summary.recipient || item?.summary.endpoint || item?.summary.endpointOrigin; return <section key={kind} className="team-integration-card" data-integration-kind={kind}><header><span><Icon size={22}/></span><h2>{integrationLabel(kind,t)}</h2><Badge>{!item ? t('integration.unconfigured') : item.enabled ? t('integration.configured') : t('monitor.paused')}</Badge></header><p>{t(`integration.hint.${kind}`)}</p><dl><dt>{t('integration.destination')}</dt><dd>{destination || '—'}</dd></dl>{kind === 'email' && !list.data!.smtpConfigured && <p>{t('integration.smtpMissing')}</p>}<footer><Button disabled={!owner || !list.data!.vaultConfigured} onClick={() => setEditor(kind)}>{t('integration.configure')}</Button><Button disabled={!owner || !item?.enabled || !list.data!.vaultConfigured || kind === 'email' && !list.data!.smtpConfigured} onClick={() => { setQueued(false); setTest(item!); }}>{t('integration.sendTest')}</Button></footer></section>; })}</div>}

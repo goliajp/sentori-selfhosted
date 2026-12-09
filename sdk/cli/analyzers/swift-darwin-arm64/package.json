@@ -1,0 +1,32 @@
+{
+  "name": "@goliapkg/sentori-lint-swift-darwin-arm64",
+  "version": "0.3.1",
+  "description": "Prebuilt swift-darwin-arm64 analyzer for sentori lint",
+  "license": "Apache-2.0 OR MIT",
+  "author": "GOLIA K.K. <takagi@golia.jp> (https://golia.jp)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goliajp/sentori-selfhosted.git",
+    "directory": "sdk/cli/analyzers/swift-darwin-arm64"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "licenses/",
+    "README.md",
+    "build.json",
+    "verify.mjs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "scripts": {
+    "prepack": "node verify.mjs"
+  }
+}

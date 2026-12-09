@@ -75,21 +75,15 @@ separate web container to keep in step.
 
 ## Required configuration
 
-Three values in `.env`. Everything else has a working default.
+Configure the database and the initial owner in `.env`.
 
 | Variable | What it is |
 |---|---|
 | `POSTGRES_PASSWORD` | Database password. The compose file wires it into the DSN for both services. |
 | `SENTORI_OWNER_EMAIL` | The owner account, reconciled on every boot — changing it renames the owner. |
+| `SENTORI_OWNER_PASSWORD` | Initial owner password. Required together with the email when no superadmin exists. Later restarts preserve the stored password. |
 | `SENTORI_MASTER_KEY` | Optional 64-character hexadecimal key for encrypted integration credentials and managed backups. Keep it outside database backups; losing or changing it makes existing credentials unreadable. No default key. |
 | `SENTORI_BASE_URL` | Public origin. Used in email links and shown to SDK users; with a proxy, the **https** origin. |
-
-Leave `SENTORI_OWNER_PASSWORD` empty and the first boot generates one
-and prints it:
-
-```bash
-docker compose logs sentori | grep password
-```
 
 Every secret-bearing variable also accepts a `_FILE` variant naming a
 mounted file (`SENTORI_SMTP_PASS_FILE`, `SENTORI_DATABASE_URL_FILE`,
@@ -103,7 +97,8 @@ mounted file (`SENTORI_SMTP_PASS_FILE`, `SENTORI_DATABASE_URL_FILE`,
 | `SENTORI_ATTACHMENT_STORE` | `fs:/data/blobs` in Compose | Persistent blob root. For offline restore, use a new empty directory and then configure the server to read that directory. |
 | `SENTORI_PORT` | `8080` | Host port for dashboard + ingest. |
 | `SENTORI_VERSION` | `latest` | Pin an image tag instead of tracking latest. |
-| `SENTORI_SMTP_HOST` | *(empty)* | Empty runs without email — everything else works and Settings shows the channel as not configured. See `SENTORI_SMTP_{PORT,USER,PASS,FROM,TLS}`. |
+| `SENTORI_SMTP_HOST` | *(empty)* | Empty runs without email — everything else works and Settings shows the channel as not configured. Password links are then not emailed; the owner issues them from **Settings → Users**. See `SENTORI_SMTP_{PORT,USER,PASS,FROM,TLS}`. |
+| `SENTORI_SUPPORT_EMAIL` | *(empty)* | Creates a support account with this address, without a password. See [Support account](#support-account). |
 | `SENTORI_ARTIFACT_KEEP_RELEASES` | `20` | Keep symbolication artifacts for the newest N releases per project. `0` disables. |
 | `SENTORI_EVENT_RETENTION_DAYS` | `90` | Delete raw events and their attachments after N days. `0` disables. |
 | `SENTORI_DB_MAX_CONNECTIONS` | sqlx default (`10`) | Max Postgres connections the server pool opens. Raise it if `/metrics` shows `sentori_db_pool_in_use` pinned near `sentori_db_pool_size`; make sure Postgres' own `max_connections` has the headroom first. A zero or non-numeric value is ignored with a warning rather than honoured — a pool of 0 hands out no connections and would read as a database outage. |
@@ -125,6 +120,58 @@ Both knobs delete **evidence**, never **history**.
 An issue from a year ago still tells you it happened 4,000 times to
 900 people and when it came back. What it stops being able to show is
 one particular occurrence's stack and replay.
+
+
+## Support account
+
+Set `SENTORI_SUPPORT_EMAIL` to give a vendor's support staff their own
+account. Only the address is configured: no password or hash is stored in
+configuration.
+
+- On the first start with the variable set, the server creates the account
+  without a password. With SMTP configured it emails a setup link that
+  works once and expires after 24 hours. Without SMTP, the owner opens
+  **Settings → Users**, chooses **Send setup link** and hands the link
+  over; it is shown once and never written to the server log.
+- The support account sees every project and the instance settings. It
+  cannot create, delete or disable accounts, issue password links, or
+  reset the instance.
+- The owner can disable it (and any admin) from **Settings → Users**.
+  Disabling ends its sessions immediately. Restarts do not re-enable it.
+- Changing the address moves the account to the new address, clears its
+  password and sessions, and sends a new setup link. Startup fails if the
+  address belongs to another account.
+- Sign-ins and actions by the support account are marked in the audit log.
+- Removing the variable leaves the existing account unchanged; disable it
+  to revoke access.
+
+## Two-step verification
+
+Each password account can turn on a second factor under **Settings →
+Account**. It is off by default and needs no configuration.
+
+- Enrolment asks for the current password, then shows a QR code and the key
+  for an authenticator app (TOTP: SHA-1, six digits, 30-second steps). The
+  first valid code turns it on, ends the account's other sessions and shows
+  ten recovery codes once. Each recovery code signs in once.
+- Sign-in then asks for a code after the password. A correct password alone
+  opens no session; it yields a challenge that expires after five minutes or
+  five wrong codes. A code is accepted once.
+- Turning the factor off or replacing the recovery codes needs the password
+  and a current code or a recovery code. A password reset keeps the factor.
+- An owner can remove the factor of an admin or the support account under
+  **Settings → Users**. That ends their sessions.
+- If the owner loses both the device and the recovery codes, an operator
+  with database access runs
+  `sentori-operator mfa reset --email <address>`. It removes the factor,
+  ends the account's sessions and records `user.mfa_reset` in the audit log.
+- With `SENTORI_MASTER_KEY` set, the authenticator key is stored encrypted
+  with it; otherwise it is stored as-is in the database. Changing the master
+  key makes existing factors unusable until they are reset.
+- A server version without two-step verification does not start on a
+  database this version has migrated, because it finds a migration it does
+  not know. Rolling back below this version means restoring the database
+  backup taken before the upgrade.
 
 ## Behind a reverse proxy
 
@@ -503,8 +550,7 @@ before resuming workers or redirecting clients.
 
 - [ ] TLS terminating in front, `SENTORI_BASE_URL` set to the https
       origin.
-- [ ] `POSTGRES_PASSWORD` not the example value; owner password
-      changed from the generated one.
+- [ ] `POSTGRES_PASSWORD` not the example value; a strong initial owner password configured.
 - [ ] A verified database-and-blob backup stored off this host,
       its recovery and master keys stored separately, and a restore drill.
 - [ ] `SENTORI_EVENT_RETENTION_DAYS` set to what your disk can hold.
@@ -686,12 +732,18 @@ created merely by installing the runner.
 
 By default Sentori uses the TCP peer address and ignores forwarded headers.
 When deployed behind a reverse proxy, set `SENTORI_TRUSTED_PROXIES` to a
-comma-separated list of that proxy's exact IPv4 or IPv6 addresses as observed
-by the server. Hostnames, CIDRs and wildcard trust are not accepted. For those
-peers only, the last `X-Forwarded-For` entry is used; malformed or missing values
-fall back to the TCP peer. Do not trust an entire container or tailnet network.
-The proxy must replace or append the actual peer address at the end of the
-header.
+comma-separated list of the proxies' IPv4 or IPv6 addresses or CIDR networks
+(for example `172.30.42.10, 10.244.0.0/16`), as observed by the server and by
+each proxy further down the chain. Hostnames, wildcards and `/0` networks are
+not accepted. When the TCP peer is trusted, Sentori reads `X-Forwarded-For` from
+the right, skips every trusted proxy and uses the first untrusted address; entries
+to its left were supplied by the client and are ignored. A malformed entry stops
+at the last trusted hop. With two proxy layers (for example a load balancer in
+front of an ingress controller), list both, or the outer proxy becomes every
+client's address and all clients share one login rate limit. Each proxy must
+append the address it received the connection from to the header. Keep the
+networks narrow: an address inside a trusted network can claim any client
+address.
 If container networking maps every connection to one gateway address, first
 restrict backend access to the trusted proxy. Trusting that shared gateway
 without an access restriction would also trust direct clients' forged headers.
@@ -699,3 +751,28 @@ without an access restriction would also trust direct clients' forged headers.
 New audit records contain `ip`; historical records and background operations
 without an originating request retain `null`. Authentication failures include
 the attempted account but never the submitted password or reset token.
+
+## Prometheus
+
+On upgrade, move existing scrapers off the application port. The application returns 404 for `/metrics`. An empty or unset `SENTORI_METRICS_ADDR` disables the metrics listener.
+
+For a scraper sharing the server's network namespace (including a Kubernetes sidecar), set `SENTORI_METRICS_ADDR=127.0.0.1:9090`, restart Sentori, and scrape `http://127.0.0.1:9090/metrics`.
+
+For Prometheus in another Compose container, set `SENTORI_METRICS_ADDR=0.0.0.0:9090` in the Compose environment file, recreate the Sentori service, and scrape `sentori:9090` on a trusted private network. The shipped Compose file publishes only the application port. The metrics listener serves unauthenticated HTTP. Restrict network access to monitoring clients and keep this port out of public proxies and Ingress rules.
+
+### Schema compatibility during rollback
+
+The default server command still migrates a fresh or older database at startup.
+For separate migration jobs, run `sentori-operator migrate`, then start
+`sentori-server serve`. Explicit serve checks the ledger without applying SQL.
+Both startup and `/readyz` require every embedded migration to be successful
+with its original checksum. Later successful migrations are compatible only
+when their SQLx descriptions begin with `expand ` or `expand_`. A 503 from
+`/readyz` includes the reason.
+
+In a Compose deployment with a separate migration service, roll the application
+back with `docker compose up -d --no-deps sentori` after selecting the older
+image. The migration command rejects newer databases. A Helm rollback should
+start the prior application revision without running a migration hook. Verify
+read/write compatibility with the actual previous binary before enabling
+automatic rollback. Snapshot restore retains its own schema checks.

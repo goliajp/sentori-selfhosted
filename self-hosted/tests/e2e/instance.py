@@ -80,7 +80,7 @@ def main():
     def sql(query, database='fresh'):
         return docker('exec', '-i', db, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'sentori', '-d', database, '-qtA', input=query)
 
-    def start(database='fresh', storage=None, secret_files=False, ingest_policy=None, web_runner_token=None):
+    def start(database='fresh', storage=None, secret_files=False, ingest_policy=None, web_runner_token=None, extra_env=None):
         nonlocal base
         if app in containers:
             docker('rm', '-f','-v', app)
@@ -92,6 +92,7 @@ def main():
             '-e', 'SENTORI_BASE_URL=http://localhost:8080',
             '-e', 'SENTORI_TRUSTED_PROXIES=' + docker('network','inspect',prefix,'--format','{{(index .IPAM.Config 0).Gateway}}'),
             *(['-e', 'SENTORI_WEB_RUNNER_TOKEN=' + web_runner_token] if web_runner_token else []),
+            *[arg for key, value in (extra_env or {}).items() for arg in ['-e', key + '=' + value]],
             *(['-e', 'SENTORI_INGEST_POLICY=' + json.dumps(ingest_policy)] if ingest_policy is not None else []),
             *(['-e', 'SENTORI_OPERATOR_NAME=' + operator_name] if operator_name else []),
             '-e', 'SENTORI_MASTER_KEY=' + ('' if secret_files else '71' * 32),

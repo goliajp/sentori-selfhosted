@@ -281,7 +281,7 @@ impl Cloud {
         if value.workspace_id != self.workspace
             || value.generation != self.generation
             || value.expires_at <= OffsetDateTime::now_utc()
-            || Role::from_db_str(&value.role).is_none()
+            || Role::from_db_str(&value.role).is_none_or(|role| role == Role::Support)
             || value.email.len() > 254
             || value.display_name.chars().count() > 80
         {

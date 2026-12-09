@@ -23,6 +23,10 @@ enum SentoriDevice {
     private static let base: [String: Any] = {
         var out: [String: Any] = ["os": "ios"]
 
+        #if os(visionOS)
+            out["os"] = "visionos"
+        #endif
+
         #if canImport(UIKit)
             out["osVersion"] = UIDevice.current.systemVersion
         #endif
@@ -45,7 +49,7 @@ enum SentoriDevice {
     static func snapshot() -> [String: Any] {
         var out = base
 
-        #if canImport(UIKit)
+        #if canImport(UIKit) && !os(visionOS)
             // `UIScreen.main` is deprecated in favour of asking a
             // scene, which needs the main thread and a live window —
             // neither is available to a verb called from a background

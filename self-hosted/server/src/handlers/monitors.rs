@@ -112,7 +112,7 @@ pub async fn command(
     Path(project): Path<Uuid>,
     Json(body): Json<MonitorCommand>,
 ) -> Result<Json<Value>, Error> {
-    if !ctx.role.is_superadmin() {
+    if !ctx.role.is_instance_admin() {
         return Err(error(StatusCode::FORBIDDEN, "owner_required"));
     }
     if (body.action == Action::Save) != body.configuration.is_some() {

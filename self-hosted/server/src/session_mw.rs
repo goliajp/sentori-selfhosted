@@ -29,12 +29,13 @@ use uuid::Uuid;
 
 use crate::state::AppState;
 
-/// The two roles that exist. Superadmin sees and
-/// manages everything; admin sees assigned projects.
+/// Superadmin is the owner. Support sees and operates everything the owner
+/// does except user management. Admin sees assigned projects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Superadmin,
     Admin,
+    Support,
 }
 
 impl Role {
@@ -43,6 +44,7 @@ impl Role {
         match s {
             "superadmin" => Some(Self::Superadmin),
             "admin" => Some(Self::Admin),
+            "support" => Some(Self::Support),
             _ => None,
         }
     }
@@ -52,11 +54,19 @@ impl Role {
         match self {
             Self::Superadmin => "superadmin",
             Self::Admin => "admin",
+            Self::Support => "support",
         }
     }
 
+    /// Every project and instance-wide operation.
     #[must_use]
-    pub fn is_superadmin(self) -> bool {
+    pub fn is_instance_admin(self) -> bool {
+        matches!(self, Self::Superadmin | Self::Support)
+    }
+
+    /// User management: create, delete, disable, issue password links.
+    #[must_use]
+    pub fn is_owner(self) -> bool {
         matches!(self, Self::Superadmin)
     }
 }
@@ -79,6 +89,17 @@ pub fn hash_token(token: &str) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(token.as_bytes());
     h.finalize().into()
+}
+
+/// 32 random bytes, base32 — same entropy family as ingest tokens.
+#[must_use]
+pub fn mint_token() -> String {
+    use rand::Rng;
+    let mut bytes = [0u8; 32];
+    rand::rng().fill_bytes(&mut bytes);
+    data_encoding::BASE32_NOPAD
+        .encode(&bytes)
+        .to_ascii_lowercase()
 }
 
 pub async fn session_middleware(
@@ -113,7 +134,7 @@ pub async fn session_middleware(
     let row: Result<Option<(Uuid, String)>, sqlx::Error> = sqlx::query_as(
         "SELECT u.id, u.role FROM auth_sessions s \
          JOIN users u ON u.id = s.user_id \
-         WHERE s.id_hash = $1 AND s.expires_at > now()",
+         WHERE s.id_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL",
     )
     .bind(hash.as_slice())
     .fetch_optional(&state.pool)

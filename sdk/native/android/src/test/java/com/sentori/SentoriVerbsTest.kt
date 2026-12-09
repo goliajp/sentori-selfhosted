@@ -65,6 +65,24 @@ class SentoriVerbsTest {
     }
 
     @Test
+    fun groupChangesOnASharedDestination() {
+        fun config(group: String?) = SentoriConfig("fixture", "http://127.0.0.1:9", "487", "test", group = group)
+        val a = config("p")
+        val b = config("s")
+        Sentori.start(a, androidx.test.core.app.ApplicationProvider.getApplicationContext(), listOf(a, b), a)
+        Sentori.context(mapOf("group" to "stale", "device" to "camera"))
+        Sentori.warn("first")
+        assertTrue(Sentori.configureIngest(b))
+        Sentori.setEnvironment("staging")
+        Sentori.warn("second")
+        assertTrue(Sentori.configureIngest(config(null)))
+        Sentori.warn("third")
+        val contexts = queued().map { (it["payload"] as Map<*, *>)["context"] }
+        assertEquals(listOf(mapOf("group" to "p", "device" to "camera"),
+            mapOf("group" to "s", "device" to "camera"), mapOf("device" to "camera")), contexts)
+    }
+
+    @Test
     fun deferredAssemblyKeepsCaptureTimeAndExcludesFutureSignals() {
         started()
         Sentori.pushSignal("before")

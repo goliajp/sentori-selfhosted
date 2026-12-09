@@ -94,13 +94,16 @@ final class SentoriStackTests: XCTestCase {
         let addresses = SentoriStack.capture(skip: 0)
         let rounds = 200
 
-        var start = CFAbsoluteTimeGetCurrent()
-        for _ in 0..<rounds { _ = SentoriStack.capture(skip: 0) }
-        let captureMs = (CFAbsoluteTimeGetCurrent() - start) / Double(rounds) * 1000
-
-        start = CFAbsoluteTimeGetCurrent()
-        for _ in 0..<rounds { _ = SentoriStack.resolve(addresses) }
-        let resolveMs = (CFAbsoluteTimeGetCurrent() - start) / Double(rounds) * 1000
+        // Compare the CPU work of both paths. Simulator scheduling delays
+        // are covered separately by the wall-clock caller budget above.
+        func cpuMilliseconds(_ work: () -> Void) -> Double {
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            for _ in 0..<rounds { work() }
+            let elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start
+            return Double(elapsed) / Double(rounds) / 1_000_000
+        }
+        let captureMs = cpuMilliseconds { _ = SentoriStack.capture(skip: 0) }
+        let resolveMs = cpuMilliseconds { _ = SentoriStack.resolve(addresses) }
 
         print("capture \(captureMs) ms vs resolve \(resolveMs) ms")
         XCTAssertGreaterThan(

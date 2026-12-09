@@ -25,7 +25,7 @@ fn internal(error: &sqlx::Error) -> (StatusCode, Json<Value>) {
 }
 
 fn owner(ctx: &SessionContext) -> Result<(), (StatusCode, Json<Value>)> {
-    if ctx.role.is_superadmin() {
+    if ctx.role.is_instance_admin() {
         Ok(())
     } else {
         Err(failure(StatusCode::FORBIDDEN, "owner_required"))

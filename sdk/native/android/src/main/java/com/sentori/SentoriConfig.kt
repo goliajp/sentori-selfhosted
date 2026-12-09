@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicReference
  * exception on a path it did not know it had.
  */
 class SentoriConfig
-@JvmOverloads
 constructor(
     val token: String,
     ingestUrl: String,
@@ -24,23 +23,51 @@ constructor(
      * side of the bargain.
      */
     val backendHealthUrl: String? = null,
+    val group: String?,
 ) {
+    @JvmOverloads
+    constructor(token: String, ingestUrl: String, release: String, environment: String, backendHealthUrl: String? = null)
+        : this(token, ingestUrl, release, environment, backendHealthUrl, null)
+
     /**
      * A trailing slash here becomes `//v1/events:batch`, which some
      * proxies answer and some 404.
      */
     val ingestUrl: String = ingestUrl.trimEnd('/')
 
+    internal val routeId = SentoriIdentity.sha256(this.ingestUrl + "\u0000" + token)
+
     companion object {
+        internal const val ROUTE_KEY = "_sentoriIngestRoute"
+        private val routes = java.util.concurrent.ConcurrentHashMap<String, SentoriConfig>()
+        @Volatile private var legacy: SentoriConfig? = null
+
+        internal fun register(configs: List<SentoriConfig>, original: SentoriConfig) {
+            legacy = original
+            (configs + original).forEach { routes[it.routeId] = it }
+        }
+
+        internal val hasDestinationCatalog get() = legacy != null
+
+        internal fun destination(id: String?): SentoriConfig? =
+            if (id == null) legacy ?: current else routes[id]
+
         private val ref = AtomicReference<SentoriConfig?>(null)
 
         @JvmStatic val current: SentoriConfig? get() = ref.get()
 
         @JvmStatic val isInitialised: Boolean get() = ref.get() != null
 
-        internal fun set(config: SentoriConfig?) = ref.set(config)
+        internal fun set(config: SentoriConfig?) {
+            if (config != null) routes[config.routeId] = config
+            ref.set(config)
+        }
 
-        internal fun resetForTests() = ref.set(null)
+        internal fun resetForTests() {
+            routes.clear()
+            legacy = null
+            ref.set(null)
+        }
     }
 }
 
@@ -54,5 +81,5 @@ constructor(
  * direction of a lie.
  */
 object SentoriVersion {
-    const val CURRENT = "2.2.0"
+    const val CURRENT = "2.3.0"
 }

@@ -1,0 +1,33 @@
+version = 1
+languages = ["web"]
+# Optional imported-type checks require project dependencies and a tsconfig.
+# type_aware = true  # Full uncached scan; no --changed or positional paths.
+include = ["src/**", "apps/**", "packages/**", "pages/**", "components/**"]
+exclude = ["**/dist/**", "**/lib/**", "**/*.d.ts", "**/generated/**"]
+
+# Frameworks are normally inferred from the nearest package.json. Use disjoint
+# explicit profiles for mixed applications, aliased runtimes or CI policy.
+[[project]]
+path = "apps/react/**"
+framework = "react"
+
+[[project]]
+path = "apps/vue/**"
+framework = "vue"
+
+[[project]]
+path = "apps/solid/**"
+framework = "solid"
+
+[[project]]
+path = "apps/preact/**"
+framework = "preact"
+
+[[project]]
+path = "apps/miniprogram/**"
+framework = "wechat"
+
+[[project]]
+path = "apps/uniapp/**"
+framework = "uniapp"
+targets = ["H5", "MP-WEIXIN"]

@@ -53,6 +53,8 @@ export function IssueInspection({event,releaseName,releaseId,frame,frameIndex,st
         <div><dt>{t('releaseView.identifier')}</dt><dd className="inspection-code">{event.release}</dd></div>
         <div><dt>{t('detail.event')}</dt><dd className="inspection-code">{event.id}</dd></div>
         <div><dt>{t('detail.lastReceived')}</dt><dd>{new Date(event.receivedAt).toLocaleString(locale)}</dd></div>
+        {typeof frame?.buildId==='string'&&<div><dt>{t('issue.buildId')}</dt><dd className="inspection-code">{frame.buildId}</dd></div>}
+        {typeof frame?.relPc==='string'&&<div><dt>{t('issue.relPc')}</dt><dd className="inspection-code">{frame.relPc}</dd></div>}
         {imageUuid&&<div><dt>{t('stack.binaryUuid')}</dt><dd className="inspection-code">{imageUuid}</dd></div>}
         {hex(frame?.addr)&&<div><dt>{t('stack.address')}</dt><dd className="inspection-code">{hex(frame?.addr)}</dd></div>}
         {hex(frame?.imageBase)&&<div><dt>{t('inspect.imageBase')}</dt><dd className="inspection-code">{hex(frame?.imageBase)}</dd></div>}

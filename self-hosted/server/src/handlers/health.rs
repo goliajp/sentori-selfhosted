@@ -63,14 +63,11 @@ pub async fn livez() -> StatusCode {
     StatusCode::OK
 }
 
-/// k8s readinessProbe. Returns 200 if DB is reachable, 503 otherwise.
-/// The kubelet uses this to decide whether to send traffic to this
-/// pod — when DB is down we want traffic shifted to peers, not
-/// errors served back.
-pub async fn readyz(State(state): State<Arc<AppState>>) -> StatusCode {
-    match sqlx::query("SELECT 1").execute(&state.pool).await {
-        Ok(_) => StatusCode::OK,
-        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+/// Only accept traffic while the migration history is compatible with this binary.
+pub async fn readyz(State(state): State<Arc<AppState>>) -> (StatusCode, &'static str) {
+    match sentori_snapshot::healthcheck::serving_schema(&state.pool).await {
+        Ok(()) => (StatusCode::OK, ""),
+        Err(reason) => (StatusCode::SERVICE_UNAVAILABLE, reason),
     }
 }
 

@@ -1,0 +1,5 @@
+FROM swift:6.4.2-noble
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs openjdk-17-jdk-headless unzip file \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /work
+CMD ["bash", "sdk/cli/tools/build-analyzers.sh"]

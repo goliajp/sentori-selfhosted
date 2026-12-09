@@ -573,6 +573,17 @@ const EXACT = {
     email: 'takagi@golia.jp',
     displayName: null,
     role: 'superadmin',
+    mfaEnabled: false,
+  },
+  // An account with a second factor: the login page moves to the code step.
+  '/auth/login': { mfaRequired: true, challenge: 'demo-challenge' },
+  // Enrolment: a fixed demo secret so the QR code and key render.
+  '/auth/mfa/setup': {
+    secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+    otpauthUri: 'otpauth://totp/Sentori%3Atakagi%40golia.jp?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Sentori&algorithm=SHA1&digits=6&period=30',
+  },
+  '/auth/mfa/enable': {
+    recoveryCodes: ['k7qm2-x9fta', 'p3vd8-hr2wn', 'c6yz4-mb7ke', 'w2tn9-qa5rd', 'f8hj3-lu6pc', 'r4xs7-ev2gm', 'n9bk5-tz3wh', 'a2dq6-jy8fs', 'u5mc4-pn7xl', 'g3wr8-kd2tv'],
   },
   '/admin/api/projects': {
     projects: [
@@ -611,6 +622,9 @@ const EXACT = {
         displayName: 'Takagi',
         createdAt: iso(86_400_000 * 90),
         lastLoginAt: iso(600_000),
+        disabledAt: null,
+        passwordSet: true,
+        mfaEnabled: false,
         projects: [],
       },
       // Never logged in, no display name, scoped to one project.
@@ -621,6 +635,36 @@ const EXACT = {
         displayName: null,
         createdAt: iso(86_400_000 * 3),
         lastLoginAt: null,
+        disabledAt: null,
+        passwordSet: true,
+        mfaEnabled: true,
+        projects: [PROJ],
+      },
+      // Configured by the deployment and still waiting for its holder
+      // to choose a password.
+      {
+        id: '019f85ee-ae41-77f1-bbf9-97d310663c01',
+        email: 'support@vendor.example',
+        role: 'support',
+        displayName: 'Support',
+        createdAt: iso(86_400_000),
+        lastLoginAt: null,
+        disabledAt: null,
+        passwordSet: false,
+        mfaEnabled: false,
+        projects: [],
+      },
+      // Disabled by the owner: no send-link action, enable instead.
+      {
+        id: '019f85ee-ae41-77f1-bbf9-97d310663c02',
+        email: 'former@example.com',
+        role: 'admin',
+        displayName: null,
+        createdAt: iso(86_400_000 * 40),
+        lastLoginAt: iso(86_400_000 * 9),
+        disabledAt: iso(86_400_000 * 2),
+        passwordSet: true,
+        mfaEnabled: false,
         projects: [PROJ],
       },
     ],
@@ -1129,11 +1173,25 @@ const SUFFIX = [
           projectId: PROJ,
           actorUserId: U1,
           actorEmail: 'takagi@golia.jp',
+          actorIsSupport: false,
           action: 'token.mint',
           targetType: 'token',
           targetId: 'tk1',
           payload: { scope: 'ingest' },
           createdAt: iso(7_200_000),
+        },
+        // The configured support account: the row says so.
+        {
+          id: 'au3',
+          projectId: PROJ,
+          actorUserId: '019f85ee-ae41-77f1-bbf9-97d310663c01',
+          actorEmail: 'support@vendor.example',
+          actorIsSupport: true,
+          action: 'project.update',
+          targetType: 'project',
+          targetId: PROJ,
+          payload: {},
+          createdAt: iso(3_600_000),
         },
         // An actor who has since been deleted: the row must still say
         // who it was, or say nothing, but never "null".
@@ -1142,6 +1200,7 @@ const SUFFIX = [
           projectId: null,
           actorUserId: null,
           actorEmail: null,
+          actorIsSupport: false,
           action: 'user.delete',
           targetType: 'user',
           targetId: 'gone',

@@ -314,7 +314,7 @@ pub async fn usage(
     State(state): State<Arc<AppState>>,
     Extension(actor): Extension<SessionContext>,
 ) -> Result<Json<Value>, Error> {
-    if !actor.role.is_superadmin() {
+    if !actor.role.is_instance_admin() {
         return Err(Error::Denied("owner_required"));
     }
     if state.cloud.is_none() {

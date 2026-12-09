@@ -1,22 +1,6 @@
 import Foundation
 
-/// The only place the SDK talks to the network.
-///
-/// Ported from `sdk/react-native/src/transport.ts`, which is the
-/// behaviour the server's e2e already asserts: batch on a 5 s timer or
-/// a 10-deep queue, whichever comes first; three attempts with a
-/// doubling delay; a 429 waits out `retryAfterMs`; anything left after
-/// that spills to disk and drains on the next launch.
-///
-/// The iron rule is harder here than in JavaScript. A JS verb can
-/// return immediately because everything after it is a microtask;
-/// Swift has no such floor, so "fire and forget" has to be a real
-/// queue on a real background thread. `enqueue` therefore does one
-/// bounded append under a lock and returns — no encoding, no I/O, no
-/// allocation beyond the event itself. Everything expensive happens on
-/// `worker`.
-///
-/// Nothing in this file throws to the caller, and nothing blocks it.
+/// Batches by destination on a serial worker. Capture never waits for network or disk.
 @objc(SentoriTransport)
 public final class SentoriTransport: NSObject {
 
@@ -28,10 +12,7 @@ public final class SentoriTransport: NSObject {
     private static let maxRetry = 3
     private static let maxPersisted = 1000
 
-    /// Bounded, because an unbounded in-memory queue is a leak with a
-    /// nicer name. At the batch size above this is ~50 flushes of
-    /// backlog; past it the oldest events go, since a crash from ten
-    /// minutes ago matters less than the one happening now.
+    /// Evict oldest first when offline capture outruns delivery.
     private static let maxQueued = 500
 
     /// Per-attempt request timeout.
@@ -41,18 +22,7 @@ public final class SentoriTransport: NSObject {
     /// with no Application Support directory would.
     static var spillDisabledForTests = false
 
-    /// Test seam: skip the network and return this outcome.
-    ///
-    /// The spill test tried twice to provoke a real failure by sending
-    /// to a closed port. A laptop refuses it instantly; one CI runner
-    /// dropped the packet and waited out the timeout three times over,
-    /// and another answered in a way that read as a 4xx — which this
-    /// transport treats as handled, so nothing spilled and the test
-    /// failed on logic that was correct.
-    ///
-    /// What that test is about is the spill and the drain, not TCP.
-    /// The network path has its own gate: `ios-live-ingest` sends to a
-    /// real server and reads the events back.
+    /// Force a terminal network outcome for deterministic spill tests.
     static var forcedOutcomeForTests: Int?
 
     private static let lock = NSLock()
@@ -65,21 +35,7 @@ public final class SentoriTransport: NSObject {
 
     private static let worker = DispatchQueue(label: "jp.golia.sentori.transport", qos: .utility)
 
-    /// Work that may only run once the server has taken particular
-    /// events.
-    ///
-    /// Attachments are the reason: the server keys one on an event id
-    /// it must already know, so uploading before that event lands is a
-    /// guaranteed 404.
-    ///
-    /// Keyed on ids rather than "the next delivery", which was the
-    /// first version and had a race at each end. `flush` hands the
-    /// send to a worker and returns, so registering afterwards can
-    /// miss a batch that has already come back — on a fast network the
-    /// uploads then never happen at all, silently, which is the bug
-    /// this exists to prevent. Registering beforehand instead lets an
-    /// unrelated batch already in flight fire the block early, into a
-    /// 404. Matching on ids has neither end.
+    /// Attachment uploads wait for acceptance of their own parent event IDs.
     private static var afterDelivery: [(ids: Set<String>, block: () -> Void)] = []
 
     /// Run `block` once the server has accepted every event in `ids`.
@@ -126,7 +82,9 @@ public final class SentoriTransport: NSObject {
     /// else is the worker's problem.
     @objc public static func enqueue(_ event: [String: Any]) {
         lock.lock()
-        queue.append(event)
+        var routed = event
+        if routed[SentoriConfig.routeKey] == nil { routed[SentoriConfig.routeKey] = SentoriConfig.current?.routeID }
+        queue.append(routed)
         if queue.count > maxQueued {
             queue.removeFirst(queue.count - maxQueued)
             dropped += 1
@@ -146,11 +104,13 @@ public final class SentoriTransport: NSObject {
     /// heartbeat flood. A run with only passing asserts still reports,
     /// on a lazy timer six times the batch interval.
     @objc public static func countAssert(name: String, ok: Bool, release: String) {
-        let key = "\(name)\u{1f}\(release)"
+        let route = SentoriConfig.current?.routeID ?? ""
+        let key = "\(route)\u{1f}\(name)\u{1f}\(release)"
         lock.lock()
         var stat =
             assertStats[key] ?? ["name": name, "release": release, "passDelta": 0, "failDelta": 0]
         let field = ok ? "passDelta" : "failDelta"
+        stat[SentoriConfig.routeKey] = route
         stat[field] = ((stat[field] as? Int) ?? 0) + 1
         assertStats[key] = stat
         let idle = queue.isEmpty
@@ -173,12 +133,7 @@ public final class SentoriTransport: NSObject {
     /// Send everything queued. Safe to call from anywhere; runs on the
     /// worker.
     @objc public static func flush() {
-        // Before touching the queue, not after. The first version of
-        // this drained into a local, cleared the queue, and only then
-        // looked for a config — so anything enqueued before `start`
-        // was silently destroyed by the first flush instead of waiting
-        // for init. `transport.ts` checks in this order for the same
-        // reason.
+        // Before startup the queue must remain intact.
         guard let config = SentoriConfig.current else { return }
 
         lock.lock()
@@ -200,43 +155,45 @@ public final class SentoriTransport: NSObject {
             // flush() is also called from host lifecycle callbacks. Both
             // timestamp formatting and stack resolution must be inside this
             // worker block, not on the caller before it is scheduled.
-            let resolved = events.map {
-                SentoriStack.resolvePending(in: Sentori.prepareEvent($0))
-            }
-            var envelope: [String: Any] = ["events": resolved]
-            if !stats.isEmpty { envelope["assertStats"] = stats }
-            if let health = config.backendHealthUrl { envelope["backendHealthUrl"] = health }
-            if lost > 0 { envelope["droppedEvents"] = lost }
-            switch sendWithRetry(envelope, config: config) {
-            case .delivered:
-                lock.lock()
-                delivered += resolved.count
-                lock.unlock()
-                settle(resolved, accepted: true)
-            case .dropped:
-                // Handled, but not accepted. Nothing to retry and
-                // nothing to count.
-                settle(resolved, accepted: false)
-            default:
-                // Spilled, not lost: `drainPersisted` puts these back
-                // through this path on the next start with the same
-                // ids, so anything waiting on them keeps waiting
-                // rather than being discarded here.
-                persist(resolved)
+            let route = { (row: [String: Any]) in row[SentoriConfig.routeKey] as? String ?? config.routeID }
+            let groups = Dictionary(grouping: events, by: route)
+            let counters = Dictionary(grouping: stats, by: route)
+            for id in Set(groups.keys).union(counters.keys) {
+                let resolved = (groups[id] ?? []).map {
+                    SentoriStack.resolvePending(in: Sentori.prepareEvent($0))
+                }
+                guard let destination = SentoriConfig.destination(id) else {
+                    persist(resolved.filter { $0["_sentoriCrashFile"] == nil })
+                    continue
+                }
+                if !deliver(resolved, stats: counters[id] ?? [], lost: id == config.routeID ? lost : 0,
+                            to: destination) {
+                    persist(resolved.filter { $0["_sentoriCrashFile"] == nil })
+                }
             }
         }
     }
 
+    private static func deliver(_ events: [[String: Any]], stats: [[String: Any]] = [],
+                                lost: Int = 0, to destination: SentoriConfig) -> Bool {
+        var envelope: [String: Any] = ["events": events.map(wireEvent)]
+        if !stats.isEmpty { envelope["assertStats"] = stats.map(wireEvent) }
+        envelope["backendHealthUrl"] = destination.backendHealthUrl
+        if lost > 0 { envelope["droppedEvents"] = lost }
+        switch sendWithRetry(envelope, config: destination) {
+        case .delivered:
+            lock.lock()
+            delivered += events.count
+            lock.unlock()
+            settle(events, accepted: true)
+        case .dropped: settle(events, accepted: false)
+        default: return false
+        }
+        return true
+    }
+
     // ── the network ───────────────────────────────────────────────
 
-    /// Returns the terminal outcome rather than a bool.
-    ///
-    /// It used to return "stop trying", which conflated *accepted*
-    /// with *rejected for good reason*: a 4xx is not worth retrying,
-    /// but it is also not delivery. With one bool, a wrong token
-    /// looked exactly like a successful send — the live suite passed
-    /// against a server that had stored nothing, and only a readback
-    /// through the admin API noticed.
     private static func sendWithRetry(_ envelope: [String: Any], config: SentoriConfig) -> Outcome
     {
         var delay: TimeInterval = 1
@@ -272,16 +229,7 @@ public final class SentoriTransport: NSObject {
         if let forced = forcedOutcomeForTests {
             return forced == 0 ? .delivered : (forced == 1 ? .dropped : .failed)
         }
-        // `JSONSerialization` raises `NSInvalidArgumentException` for a
-        // NaN or an infinity — an Objective-C exception, which `try?`
-        // does not catch and Swift cannot. One `Double.nan` in one
-        // event's data would terminate the host app: the SDK crashing
-        // the app instead of reporting the app's crash, which is the
-        // failure-isolation rule broken as completely as it can be.
-        //
-        // `isValidJSONObject` answers the same question without
-        // raising, and `scrubbed` replaces what it objects to so a
-        // single bad value costs one field rather than the batch.
+        // Validate first because invalid JSON can raise an Objective-C exception.
         let safe = JSONSerialization.isValidJSONObject(envelope) ? envelope : scrubbed(envelope)
         guard let url = URL(string: "\(config.ingestUrl)/v1/events:batch"),
             JSONSerialization.isValidJSONObject(safe),
@@ -374,14 +322,9 @@ public final class SentoriTransport: NSObject {
         return sentori.appendingPathComponent("pending-events.json")
     }
 
-    /// The spill is the last place a failed batch can go, so every way
-    /// it can fail counts the batch instead of returning. These used to
-    /// be three bare `return`s: no directory, a value JSON refuses, a
-    /// write that fails — and on each of them the events left the queue
-    /// and existed nowhere, with `dropped` untouched, so the next
-    /// envelope reported a delivery gap as quiet. A drop nobody can see
-    /// is worse than one that shows up on a graph.
+    /// Disk exhaustion is reported as loss on the next successful batch.
     private static func persist(_ events: [[String: Any]]) {
+        guard !events.isEmpty else { return }
         guard let url = spillURL else { return countDropped(events.count) }
         var all = readPersisted()
         all.append(contentsOf: events)
@@ -431,14 +374,35 @@ public final class SentoriTransport: NSObject {
         return all
     }
 
-    /// Called once on start. Reads the spill, clears it, and puts the
-    /// events back through the normal path — clearing first, so a
-    /// batch that fails again spills once rather than doubling.
+    /// Keep routed records on disk until the worker receives a terminal response.
     private static func drainPersisted() {
         let pending = readPersisted()
         guard !pending.isEmpty, let url = spillURL else { return }
+        if SentoriConfig.hasDestinationCatalog {
+            var remaining: [[String: Any]] = []
+            let groups = Dictionary(grouping: pending) { $0[SentoriConfig.routeKey] as? String }
+            for (route, rows) in groups {
+                guard let destination = SentoriConfig.destination(route) else {
+                    remaining.append(contentsOf: rows)
+                    continue
+                }
+                for start in stride(from: 0, to: rows.count, by: batchSize) {
+                    let batch = Array(rows[start..<min(start + batchSize, rows.count)])
+                    if !deliver(batch, to: destination) { remaining.append(contentsOf: batch) }
+                }
+            }
+            if remaining.isEmpty {
+                try? FileManager.default.removeItem(at: url)
+            } else if let data = try? JSONSerialization.data(withJSONObject: remaining) {
+                try? data.write(to: url, options: .atomic)
+            }
+            return
+        }
         try? FileManager.default.removeItem(at: url)
-        for event in pending { enqueue(event) }
+        for var event in pending {
+            if event[SentoriConfig.routeKey] == nil { event[SentoriConfig.routeKey] = SentoriConfig.destination(nil)?.routeID }
+            enqueue(event)
+        }
         flush()
     }
 
@@ -463,19 +427,7 @@ public final class SentoriTransport: NSObject {
     // ── test seams ────────────────────────────────────────────────
 
     static func __resetForTests() {
-        // Wait for the worker before clearing anything. A flush
-        // dispatched by the previous test can still be in
-        // `sendWithRetry`, and its `persist` then writes the spill
-        // file *after* this deleted it — so the next test's `start`
-        // drains that file, flushes, and carries off assert counters
-        // that belonged to it. That is what turned `passDelta` into 1
-        // on CI while it stayed 2 here.
-        //
-        // `worker.sync {}` deadlocks: `drainPersisted` and the send
-        // both run *on* this queue and can reach here, and a
-        // same-queue sync waits for itself. A semaphore posted from an
-        // async block waits from either side, and gives up rather than
-        // hanging a suite if the worker is wedged.
+        // Fence pending sends before resetting their shared queue and spill.
         let drained = DispatchSemaphore(value: 0)
         worker.async { drained.signal() }
         _ = drained.wait(timeout: .now() + 10)
@@ -504,11 +456,15 @@ public final class SentoriTransport: NSObject {
         if let url = spillURL { try? FileManager.default.removeItem(at: url) }
     }
 
+    private static func wireEvent(_ row: [String: Any]) -> [String: Any] {
+        row.filter { $0.key != SentoriConfig.routeKey && $0.key != "_sentoriCrashFile" }
+    }
+
     static func __peekQueue() -> [[String: Any]] {
         lock.lock()
         let captured = queue
         lock.unlock()
-        return captured.map { Sentori.prepareEvent($0) }
+        return captured.map { wireEvent(Sentori.prepareEvent($0)) }
     }
 
     static func __peekAssertStats() -> [[String: Any]] {
@@ -525,15 +481,6 @@ public final class SentoriTransport: NSObject {
         return dropped
     }
 
-    /// Events the server actually accepted. A test that checks only
-    /// for the *absence* of a spill passes while three retries are
-    /// still in flight — which is how the live suite went green on CI
-    /// against a server that had stored nothing.
-    /// How many blocks are still waiting on events. Without this a
-    /// test cannot tell "discarded because the server refused it" from
-    /// "has not been reached yet", and the version that tried instead
-    /// flipped the forced outcome mid-send — measuring the race rather
-    /// than the rule.
     static func __peekWaiting() -> Int {
         lock.lock()
         defer { lock.unlock() }

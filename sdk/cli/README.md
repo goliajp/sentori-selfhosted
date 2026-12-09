@@ -7,7 +7,7 @@ machine and does not add runtime work to the application.
 
 ## Install the correct version
 
-This guide requires **CLI 1.9.0**. Check registry availability before updating
+This guide requires **CLI 1.14.0**. Check registry availability before updating
 your build pipeline. The older 1.5.0 package has only the
 `sentori-cli` executable and does not have `init`, `doctor`, `upload all`, ZIP
 packaging or exact-file `verify`. Do not install 1.5.0 and run this guide's commands.
@@ -16,17 +16,17 @@ Use Node **18.17 or newer**; use a maintained Node release for CI. Pin the CLI a
 development dependency and commit the package lock:
 
 ```sh
-npm view @goliapkg/sentori-cli@1.9.0 version
-npm install --save-dev --save-exact @goliapkg/sentori-cli@1.9.0
+npm view @goliapkg/sentori-cli@1.14.0 version
+npm install --save-dev --save-exact @goliapkg/sentori-cli@1.14.0
 npx --no-install sentori --version
 ```
 
-The last command must print `sentori 1.9.0`. If npm cannot find that version, use
+The last command must print `sentori 1.14.0`. If npm cannot find that version, use
 the tested package supplied by the Sentori team, without assuming `latest` has
 these features:
 
 ```sh
-npm install --save-dev --save-exact /absolute/path/goliapkg-sentori-cli-1.9.0.tgz
+npm install --save-dev --save-exact /absolute/path/goliapkg-sentori-cli-1.14.0.tgz
 npx --no-install sentori --version
 ```
 
@@ -49,7 +49,7 @@ package if the local executable is missing. The server maintenance binary
 
 | Value | Meaning |
 | --- | --- |
-| CLI `1.9.0` | Build-tool package version, shown by `sentori --version` |
+| CLI `1.14.0` | Build-tool package version, shown by `sentori --version` |
 | Server version | Running server binary, reported by `sentori doctor` |
 | SDK version | Independently versioned app library; it need not equal the CLI or server |
 | Config `version: 1` | Upload configuration schema, not a product version |
@@ -277,7 +277,7 @@ Native tooling. A Metro map alone does not resolve Hermes bytecode offsets.
 
 | Result | Action |
 | --- | --- |
-| No `sentori` binary / unknown `init` | Check the installed package version; use 1.9.0 or its supplied tarball, with `npx --no-install` |
+| No `sentori` binary / unknown `init` | Check the installed package version; use 1.14.0 or its supplied tarball, with `npx --no-install` |
 | `doctor` rejects ZIP capability | Upgrade/deploy the compatible server; CLI installation cannot enable server support |
 | 401 / `admin_token_required` | Use an API-scope token for the correct project and instance |
 | Local file missing | Build first; resolve paths relative to the configuration file |
@@ -399,3 +399,19 @@ format validation. Inventory metadata alone cannot pass verification. Missing,
 truncated or changed blobs fail verification; rerunning the upload repairs a
 corrupt blob from the original bytes. Verification describes storage at the
 moment of the check and does not prove that an event matches this build.
+
+## Local Swift and Kotlin quality checks
+
+`sentori lint` checks safety, concurrency and structure with npm-provided SwiftSyntax
+and Kotlin PSI analyzers, a decreasing baseline, and JSON/SARIF reports. See
+[LINT.md](LINT.md) for installation, rule metadata, configuration, and limitations.
+Lint runs locally and does not need a server or API token.
+
+## Web and mini-program quality checks
+
+Enable `languages = ["web"]` in the lint configuration for JS/TS, React, Preact,
+Solid, Vue SFC and WeChat WXML/WXS checks. Install the web analyzer separately with
+`npm install --save-dev --save-exact @goliapkg/sentori-lint-web@0.2.0`. It needs
+Node 22.18+ on 22.x, or 24.11+. It does not
+need Java or Swift. See [WEB_LINT.md](WEB_LINT.md) for framework profiles, uni-app
+conditional compilation, caching, baselines and current syntax boundaries.

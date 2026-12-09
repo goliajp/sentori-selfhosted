@@ -5,9 +5,7 @@
 //! `SENTORI_OWNER_PASSWORD`.
 //!
 //! Reconciliation rules:
-//! - No superadmin exists → create one from env. If the password
-//!   env is absent, generate a random one and print it to the log
-//!   once (the Grafana move) — `docker compose up` stays one-shot.
+//! - No superadmin exists → require the configured email and password.
 //! - A superadmin exists with a different email → update the email
 //!   in place. Declarative: the env var is the source of truth.
 //! - The password env NEVER overwrites an existing hash. Otherwise
@@ -19,11 +17,11 @@
 //! creation path that exists outside it.
 
 use sqlx::PgPool;
-use tracing::{info, warn};
+use tracing::info;
 use uuid::Uuid;
 
 pub async fn ensure_owner(pool: &PgPool) -> anyhow::Result<()> {
-    let email = read_env("SENTORI_OWNER_EMAIL");
+    let email = crate::env_config::env_or_file("SENTORI_OWNER_EMAIL");
 
     let existing: Option<(Uuid, String)> =
         sqlx::query_as("SELECT id, email FROM users WHERE role = 'superadmin' LIMIT 1")
@@ -43,29 +41,14 @@ pub async fn ensure_owner(pool: &PgPool) -> anyhow::Result<()> {
             Ok(())
         }
         (Some(_), None) => Ok(()),
-        (None, None) => {
-            warn!(
-                "no superadmin exists and SENTORI_OWNER_EMAIL is unset; \
-                 the dashboard has no account until it is provided"
-            );
-            Ok(())
-        }
-        (None, Some(wanted)) => {
-            let password = crate::env_config::env_or_file("SENTORI_OWNER_PASSWORD").unwrap_or_else(|| {
-                let generated = random_password();
-                // Printed exactly once, at first boot, to the
-                // container log — the operator copies it and can
-                // change it in the dashboard.
-                //
-                // WARN, not INFO. It is the only route into a fresh
-                // instance, and an operator who runs with
-                // `RUST_LOG=warn` — a reasonable thing to want — got
-                // a server nobody could log into, with the one line
-                // that mattered filtered out. The auth-token mail
-                // fallback is at WARN for the same reason.
-                warn!(email = %wanted, password = %generated, "owner created with generated password (change it after first login)");
-                generated
-            });
+        (None, email) => {
+            let password = crate::env_config::env_or_file("SENTORI_OWNER_PASSWORD");
+            let (Some(wanted), Some(password)) = (email, password) else {
+                anyhow::bail!(
+                    "first self-hosted startup requires SENTORI_OWNER_EMAIL and SENTORI_OWNER_PASSWORD; \
+                     set both values or supply their _FILE variants"
+                );
+            };
             let phc = sentori_argon2_password::PasswordHash::hash(&password)
                 .map_err(|e| anyhow::anyhow!("argon2 hash failed: {e}"))?;
             sqlx::query(
@@ -83,8 +66,7 @@ pub async fn ensure_owner(pool: &PgPool) -> anyhow::Result<()> {
     }
 }
 
-/// 24 random alphanumerics from the OS RNG — long enough that
-/// printing it to a private container log is the weakest link.
+/// Generate a temporary credential for an explicit operator password reset.
 fn random_password() -> String {
     use rand::RngExt;
     const CHARS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
@@ -95,13 +77,6 @@ fn random_password() -> String {
             CHARS[i] as char
         })
         .collect()
-}
-
-fn read_env(key: &str) -> Option<String> {
-    std::env::var(key)
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
 }
 
 /// `sentori-server reset-password <email>` — set a fresh random

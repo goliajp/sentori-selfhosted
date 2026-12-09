@@ -34,7 +34,7 @@ pub async fn list(
     );
     let row = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(ctx.user_id)
-        .bind(ctx.role.is_superadmin())
+        .bind(ctx.role.is_instance_admin())
         .bind(q.project_id)
         .bind(q.unread.unwrap_or(false))
         .bind(q.archived.unwrap_or(false))
@@ -65,7 +65,7 @@ pub async fn update(
     );
     let result = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(ctx.user_id)
-        .bind(ctx.role.is_superadmin())
+        .bind(ctx.role.is_instance_admin())
         .bind(id)
         .bind(body.read)
         .bind(body.archived)
@@ -116,7 +116,7 @@ pub async fn read_all(
     );
     let result = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(ctx.user_id)
-        .bind(ctx.role.is_superadmin())
+        .bind(ctx.role.is_instance_admin())
         .execute(&state.pool)
         .await
         .map_err(database_error)?;

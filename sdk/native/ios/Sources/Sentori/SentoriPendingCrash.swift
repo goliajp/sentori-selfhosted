@@ -15,61 +15,78 @@ import Foundation
 /// arrive identical — the dashboard cannot tell which SDK sent one and
 /// should not have to.
 ///
-/// Attachments captured before death (a screenshot, a replay ring) are
-/// carried in the file and are **not** uploaded yet: that needs the
-/// attachment endpoint, which this package does not speak. They are
-/// left in place rather than silently dropped, and the event ships
-/// without them — a crash report with no screenshot beats no crash
-/// report.
+/// Keep routed crash files until the event and its remaining attachments are accepted.
 enum SentoriPendingCrash {
 
     /// Drain, convert, enqueue. Called once by `Sentori.start`.
     static func ship() {
-        let files = SentoriCrashHandler.consumePending()
-        guard !files.isEmpty else { return }
+        guard let dir = SentoriCrashHandler.pendingDirectory(),
+              let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil),
+              !files.isEmpty else { return }
+        for file in files where file.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: file),
+                  let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let destination = SentoriConfig.destination(raw[SentoriConfig.routeKey] as? String) else { continue }
+            let durable = SentoriConfig.hasDestinationCatalog || raw["_sentoriEventAccepted"] != nil
+            enqueue(raw, destination: destination, file: durable ? file : nil)
+            if !durable { try? FileManager.default.removeItem(at: file) }
+        }
+        SentoriTransport.flush()
+    }
 
-        for text in files {
-            guard let data = text.data(using: .utf8),
-                var raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            else {
-                // One corrupt file must not cost the others.
-                continue
-            }
-            // The screenshot and replay ring the handler captured as
-            // the app died. They travel in the file and never on the
-            // wire — the server takes them separately, keyed on an
-            // event it must already have.
-            let blobs = raw.removeValue(forKey: "_pendingAttachments") as? [[String: Any]] ?? []
-            let wire = toWire(raw)
-
-            // Registered before this event is queued, and keyed on its
-            // id. Two races close here, and one of them was real: the
-            // first version registered after `flush`, which hands the
-            // send to a worker and returns — so on a fast network the
-            // batch was accepted before the block existed and the
-            // attachments never uploaded at all. Registering before
-            // the loop's flush is not enough either, since `enqueue`
-            // sends of its own accord once ten events are queued, and
-            // a run with ten crash files would flush mid-loop.
-            if !blobs.isEmpty, let id = wire["id"] as? String {
-                SentoriTransport.afterDelivery(of: [id]) {
-                    for blob in blobs {
-                        guard let kind = blob["kind"] as? String,
-                            let base64 = blob["base64"] as? String
-                        else { continue }
-                        SentoriAttachment.upload(
-                            eventId: id,
-                            kind: kind,
-                            base64: base64,
-                            mediaType: blob["mediaType"] as? String ?? "application/octet-stream",
-                            source: blob["source"] as? String ?? "ios"
-                        )
+    private static func enqueue(_ raw: [String: Any], destination: SentoriConfig, file: URL?) {
+        var wire = toWire(raw)
+        wire[SentoriConfig.routeKey] = destination.routeID
+        let blobs = raw["_pendingAttachments"] as? [[String: Any]] ?? []
+        guard let id = wire["id"] as? String else { return }
+        if file != nil { wire["_sentoriCrashFile"] = true }
+        let upload = {
+            for blob in blobs {
+                guard let kind = blob["kind"] as? String, let data = blob["base64"] as? String else { continue }
+                SentoriAttachment.upload(eventId: id, kind: kind, base64: data,
+                    mediaType: blob["mediaType"] as? String ?? "application/octet-stream",
+                    source: blob["source"] as? String ?? "ios", destination: destination) { ok in
+                    if ok, let file {
+                        SentoriTransport.background { acknowledge(kind, file: file) }
                     }
                 }
             }
-            SentoriTransport.enqueue(wire)
         }
-        SentoriTransport.flush()
+        if raw["_sentoriEventAccepted"] as? Bool == true {
+            upload()
+            return
+        }
+        if file != nil || !blobs.isEmpty {
+            SentoriTransport.afterDelivery(of: [id]) {
+                if let file {
+                    if blobs.isEmpty {
+                        try? FileManager.default.removeItem(at: file)
+                        return
+                    }
+                    var accepted = raw
+                    accepted["_sentoriEventAccepted"] = true
+                    accepted[SentoriConfig.routeKey] = destination.routeID
+                    if let data = try? JSONSerialization.data(withJSONObject: accepted) {
+                        try? data.write(to: file, options: .atomic)
+                    }
+                }
+                upload()
+            }
+        }
+        SentoriTransport.enqueue(wire)
+    }
+
+    // Called on the transport worker. Only outstanding parts survive a restart.
+    private static func acknowledge(_ kind: String, file: URL) {
+        guard let data = try? Data(contentsOf: file),
+              var raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let blobs = raw["_pendingAttachments"] as? [[String: Any]] else { return }
+        let remaining = blobs.filter { $0["kind"] as? String != kind }
+        if remaining.isEmpty { try? FileManager.default.removeItem(at: file); return }
+        raw["_pendingAttachments"] = remaining
+        if let bytes = try? JSONSerialization.data(withJSONObject: raw) {
+            try? bytes.write(to: file, options: .atomic)
+        }
     }
 
     /// The flat on-disk shape into the nested wire one. Mirrors
@@ -109,6 +126,16 @@ enum SentoriPendingCrash {
             // "the app died" and "the app noticed".
             "nativeCrash": true,
         ]
+        if let source = (raw["tags"] as? [String: Any])?["source"] as? String {
+            payload["stackSource"] = source
+            if source == "sentori.hangWatchdog.no-sampler" {
+                payload["missingStackReason"] = "main_thread_sample_unavailable"
+                var error = payload["error"] as? [String: Any] ?? [:]
+                error["stack"] = [] as [[String: Any]]
+                payload["error"] = error
+            }
+        }
+        if let group = raw["group"] as? String { payload["context"] = ["group": group] }
         if let device = raw["device"] as? [String: Any] { payload["device"] = device }
         if let app = raw["app"] as? [String: Any] { payload["app"] = app }
 

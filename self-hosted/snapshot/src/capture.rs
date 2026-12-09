@@ -313,6 +313,7 @@ async fn capture_impl(
                 "instance_operations" | "project_transfer_jobs" => Some("key_blob"),
                 "project_transfer_routes" => Some("sealed_token"),
                 "auth_sessions" => Some("sealed_cloud_grant"),
+                "users" if value["mfa_secret_sealed"] == true => Some("mfa_secret"),
                 "push_credentials" if value["secret_format"] == "sealed" => Some("secret_blob"),
                 _ => None,
             };

@@ -24,11 +24,30 @@ class SentoriExitInfoTest {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val process = android.app.Application.getProcessName()
         SentoriExitInfo.saveConfig(context, mapOf("release" to "old", "environment" to "production"))
-        SentoriExitInfo.saveConfig(context, mapOf("release" to "old", "environment" to "staging"))
+        SentoriExitInfo.saveConfig(context, mapOf("release" to "old", "environment" to "staging", SentoriConfig.ROUTE_KEY to "old-route", "group" to "s"))
         val atExit = SentoriExitInfo.metadataAtExit(context, process, android.os.Process.myPid(), System.currentTimeMillis())
         assertEquals("staging", atExit["environment"])
         assertEquals("old", atExit["release"])
+        assertEquals("s", atExit["group"])
+        assertEquals("old-route", atExit[SentoriConfig.ROUTE_KEY])
         assertTrue(SentoriExitInfo.isNew(200, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, 100))
+    }
+
+    @Test
+    fun nativeTraceUsesTheCrashingThreadAndDescribesMissingEvidence() {
+        // Encoded with protoc against AOSP debuggerd/proto/tombstone.proto.
+        val bytes = java.util.Base64.getDecoder().decode("MElSDwgLEgdTSUdTRUdWGAFAAXoOCgxudWxsIHBvaW50ZXKCARQICRIQEgVvdGhlciIHIgV3cm9uZ4IBMwhJEi8SBndvcmtlciIlCCoiBnJlbmRlcigIMhMvZGF0YS9hcHAvbGliZm9vLnNvQgJhMQ==")
+        val result = SentoriExitInfo.traceFor(5, 31) { bytes.inputStream() }
+        assertEquals("SIGSEGV in libfoo.so!render", result.title)
+        assertEquals("worker", result.details["threadName"])
+        assertEquals("0x0", (result.details["signal"] as Map<*, *>)["faultAddress"])
+        assertEquals("0x2a", result.frames.single()["relPc"])
+        assertEquals("a1", result.frames.single()["buildId"])
+        assertEquals(listOf("null pointer"), result.details["causes"])
+        assertEquals("no_exit_stack_for_reason", SentoriExitInfo.traceFor(2, 31) { error("unrelated ANR") }.missing)
+        assertEquals("requires_api_31", SentoriExitInfo.traceFor(5, 30) { error("unexpected read") }.missing)
+        assertEquals("trace_unavailable", SentoriExitInfo.traceFor(5, 31) { null }.missing)
+        assertEquals("trace_parse_failed", SentoriExitInfo.traceFor(5, 31) { bytes.copyOf(7).inputStream() }.missing)
     }
 
     private val anrDump =

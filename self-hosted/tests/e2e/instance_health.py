@@ -31,6 +31,18 @@ def run(*, base, owner, sql, password, client, request, restart, login, runtime)
     assert all(secret not in json.dumps(report) for secret in [password, '71' * 32, 'postgres://', '/data/'])
     print('PASS owner-only read-only health report with explicit unknown recovery and no secrets', flush=True)
 
+    # SQLx normally converts filename underscores to spaces in the ledger.
+    future = int(sql("SELECT max(version) FROM _sqlx_migrations;")) + 1
+    try:
+        sql(f"INSERT INTO _sqlx_migrations(version, description, success, checksum, execution_time) VALUES ({future}, 'expand extra', true, decode('00','hex'), 0);")
+        request(client(), runtime()[1], '/readyz')
+        assert next(c for c in call()['checks'] if c['id'] == 'schema')['status'] == 'pass'
+        sql(f"UPDATE _sqlx_migrations SET description='contract extra' WHERE version={future};")
+        assert request(client(), runtime()[1], '/readyz', status=503) == 'schema_future_migration_incompatible'
+        assert next(c for c in call()['checks'] if c['id'] == 'schema')['status'] == 'fail'
+    finally:
+        sql(f"DELETE FROM _sqlx_migrations WHERE version={future};")
+
     checksum = sql("SELECT encode(checksum,'hex') FROM _sqlx_migrations WHERE version=1;")
     try:
         sql("UPDATE _sqlx_migrations SET checksum=decode('00','hex') WHERE version=1;")

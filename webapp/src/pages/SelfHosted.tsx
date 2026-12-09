@@ -10,7 +10,7 @@ import { Dialog } from '../../shared/design/Dialog';
 import { ErrorBanner, TimeAgo } from '../components/ui';
 import { useShell } from '../App';
 import { useT } from '../i18n';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, isInstanceAdmin } from '../lib/api';
 import { canUse, type BackupCommand, type InstanceInfo, type InstanceOperation } from '../lib/system-contract';
 import { formatApiError, useAsyncData } from '../lib/useAsyncData';
 import InstanceSettings from './Instance';
@@ -23,7 +23,7 @@ function operationReason(code: string) {
 }
 const sections = ['overview', 'setup', 'backups', 'activity'] as const;
 export default function SelfHosted() {
-  const t = useT(), { me, projects } = useShell(), owner = me.role === 'superadmin';
+  const t = useT(), { me, projects } = useShell(), owner = isInstanceAdmin(me.role);
   const [params, setParams] = useSearchParams(), requested = params.get('tab');
   const tab = sections.find(value => value === requested) ?? 'overview';
   const setTab = (value: string) => { const next = new URLSearchParams(params); next.set('tab', value); setParams(next); };

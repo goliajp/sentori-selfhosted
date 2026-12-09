@@ -33,10 +33,14 @@ public final class Sentori: NSObject {
     @objc public static func start(_ config: SentoriConfig) {
         configurationLock.lock()
         defer { configurationLock.unlock() }
+        startLocked(config)
+    }
+
+    private static func startLocked(_ config: SentoriConfig) {
         SentoriConfig.set(config)
         SentoriTransport.start()
 
-        let metadata = ["release": config.release, "environment": config.environment]
+        let metadata = config.crashMetadata
         SentoriCrashHandler.setConfig(metadata)
         SentoriCrashHandler.register()
 
@@ -65,17 +69,41 @@ public final class Sentori: NSObject {
         SentoriTransport.background { SentoriPendingCrash.ship() }
     }
 
+    /// Supply every destination that may have offline work. Unmarked records
+    /// from older SDKs belong to the app's former fixed destination.
+    public static func start(_ config: SentoriConfig, destinations: [SentoriConfig],
+                             legacyDestination: SentoriConfig) {
+        configurationLock.lock()
+        defer { configurationLock.unlock() }
+        SentoriConfig.register(destinations, legacy: legacyDestination)
+        startLocked(config)
+    }
+
+    @discardableResult
+    public static func configureIngest(_ config: SentoriConfig) -> Bool {
+        configurationLock.lock()
+        defer { configurationLock.unlock() }
+        guard SentoriConfig.current != nil, SentoriConfig.hasDestinationCatalog,
+              SentoriConfig.destination(config.routeID) != nil else { return false }
+        apply(config)
+        return true
+    }
+
     /// Apply the environment to events captured from now on. Ignored before start.
     @objc public static func setEnvironment(_ name: String) {
         configurationLock.lock()
         defer { configurationLock.unlock() }
         guard let current = SentoriConfig.current, current.environment != name else { return }
-        let metadata = ["release": current.release, "environment": name]
+        apply(SentoriConfig(copying: current, environment: name))
+    }
+
+    private static func apply(_ config: SentoriConfig) {
+        let metadata = config.crashMetadata
         if let dir = SentoriCrashHandler.pendingDirectory() {
             SentoriSignalHandler.saveConfig(metadata, pendingDirectory: dir)
         }
         SentoriCrashHandler.setConfig(metadata)
-        SentoriConfig.set(SentoriConfig(copying: current, environment: name))
+        SentoriConfig.set(config)
     }
 
     /// Identify the person using the app. Only a hash of `id` (or
@@ -203,7 +231,9 @@ public final class Sentori: NSObject {
         var payload: [String: Any] = [:]
         if let error { payload["error"] = error }
         if let data { payload["data"] = data }
-        if let ctx = SentoriScope.context { payload["context"] = ctx }
+        var context = SentoriScope.context ?? [:]
+        if config.group != nil || SentoriConfig.hasDestinationCatalog { context["group"] = config.group }
+        if !context.isEmpty { payload["context"] = context }
         payload["device"] = SentoriDevice.snapshot()
 
         var event: [String: Any] = [
@@ -219,6 +249,7 @@ public final class Sentori: NSObject {
         if withSignals { event[pendingSignalsKey] = SentoriSignalRing.capture() }
         if let userKey = SentoriScope.userKey { event["userKey"] = userKey }
 
+        event[SentoriConfig.routeKey] = config.routeID
         SentoriTransport.enqueue(event)
         return id
     }

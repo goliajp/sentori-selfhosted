@@ -92,7 +92,7 @@ async fn finish(
             project,key:format!("monitor:{event}"),kind:kind.into(),payload:serde_json::json!({"event":kind,"title":row.get::<String,_>("name"),"body":status,"route":format!("/status?project={project}&id={id}")}),issue:None,actor:None,target:None,
         }).await?;
         // Both the event and each personal inbox item commit with the measured state.
-        sqlx::query("INSERT INTO inbox_items(id,user_id,project_id,monitor_id,monitor_event_id,category,title,body) SELECT gen_random_uuid(),u.id,m.project_id,m.id,$2,'monitor',m.name,$3 FROM monitors m JOIN users u ON (u.role='superadmin' OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.user_id=u.id AND a.project_id=m.project_id)) LEFT JOIN inbox_preferences p ON p.user_id=u.id WHERE m.id=$1 AND COALESCE(p.monitors,true) ON CONFLICT(user_id,monitor_event_id) DO NOTHING")
+        sqlx::query("INSERT INTO inbox_items(id,user_id,project_id,monitor_id,monitor_event_id,category,title,body) SELECT gen_random_uuid(),u.id,m.project_id,m.id,$2,'monitor',m.name,$3 FROM monitors m JOIN users u ON u.disabled_at IS NULL AND (u.role IN ('superadmin','support') OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.user_id=u.id AND a.project_id=m.project_id)) LEFT JOIN inbox_preferences p ON p.user_id=u.id WHERE m.id=$1 AND COALESCE(p.monitors,true) ON CONFLICT(user_id,monitor_event_id) DO NOTHING")
             .bind(id).bind(event).bind(status).execute(&mut *tx).await?;
     }
     tx.commit().await

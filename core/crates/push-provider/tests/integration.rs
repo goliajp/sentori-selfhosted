@@ -23,6 +23,36 @@ use testcontainers_modules::{
 };
 use uuid::Uuid;
 
+// The write end stays open for the lifetime of the test binary. Even SIGKILL
+// closes it, waking the reaper outside the cargo/testsuite process group.
+#[cfg(unix)]
+fn fixture_run() -> &'static str {
+    use std::{
+        os::unix::process::CommandExt,
+        process::{Child, Command, Stdio},
+        sync::OnceLock,
+    };
+
+    static RUN: OnceLock<(String, Child)> = OnceLock::new();
+    &RUN.get_or_init(|| {
+        let id = Uuid::now_v7().to_string();
+        let child = Command::new("sh")
+            .args([
+                "-c",
+                include_str!("reap-postgres.sh"),
+                "push-provider-reaper",
+                &id,
+            ])
+            .process_group(0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("start postgres fixture reaper");
+        (id, child)
+    })
+    .0
+}
+
 // The owning fixture is scoped to each test, never a static: ContainerAsync
 // must be dropped even when a test panics. tmpfs prevents anonymous PG volumes.
 struct TestPool {
@@ -33,10 +63,10 @@ async fn fresh_pool() -> TestPool {
     let container = Postgres::default()
         .with_tag("18")
         .with_label("jp.golia.sentori.test", "push-provider")
-        .with_mount(Mount::tmpfs_mount("/var/lib/postgresql"))
-        .start()
-        .await
-        .expect("pg");
+        .with_mount(Mount::tmpfs_mount("/var/lib/postgresql"));
+    #[cfg(unix)]
+    let container = container.with_label("jp.golia.sentori.run", fixture_run());
+    let container = container.start().await.expect("pg");
     let host = container.get_host().await.expect("host").to_string();
     // Match get_host_port_ipv4: Docker can assign a different IPv6 port.
     // Resolving localhost to ::1 can connect to another concurrent fixture.

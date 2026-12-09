@@ -133,7 +133,10 @@ def run(*, base, owner, sql, password, client, request):
     known = call(client(), '/auth/forgot-password', 'POST', {'email': 'recovery@example.test'})
     unknown = call(client(), '/auth/forgot-password', 'POST', {'email': 'nobody@example.test'})
     assert known == unknown == {'ok': True}
-    assert sql(f"SELECT count(*) FROM password_resets WHERE user_id='{account['id']}' AND used_at IS NULL AND expires_at > now();") == '1'
+    # This fixture has no SMTP: a public request creates no token at all, so
+    # there is nothing to log or leak. The owner issues links instead.
+    assert sql(f"SELECT count(*) FROM password_resets WHERE user_id='{account['id']}' AND used_at IS NULL AND expires_at > now();") == '0'
+    assert sql("SELECT payload->>'result' FROM audit_logs WHERE action='auth.reset_requested' ORDER BY created_at DESC LIMIT 1;") == 'smtp_unavailable'
     assert sql(f"SELECT count(*) FROM audit_logs WHERE actor_user_id='{account['id']}' AND action='auth.password_reset';") == '1'
     # The suite's host is an explicitly configured proxy. A forged leftmost
     # hop must never become the audit origin, including failed login attempts.
