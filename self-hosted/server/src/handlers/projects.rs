@@ -15,7 +15,7 @@ pub async fn list(
     State(state): State<Arc<AppState>>,
     Extension(ctx): Extension<SessionContext>,
 ) -> (StatusCode, Json<Value>) {
-    let rows = if ctx.role.is_superadmin() {
+    let rows = if ctx.role.is_instance_admin() {
         sqlx::query(
             "SELECT id, name, platform, created_at, version FROM projects ORDER BY created_at",
         )

@@ -9,15 +9,16 @@
     "sdk/expo",
     "sdk/react-native",
     "sdk/weapp",
-    "sdk/web"
+    "sdk/web",
+    "sdk/cli/analyzers/*"
   ],
   "scripts": {
     "build:sdks": "bun run --filter '@goliapkg/sentori-core' build && bun run --filter '@goliapkg/sentori-react-native' build && bun run --filter '@goliapkg/sentori-expo' build && bun run --filter '@goliapkg/sentori-cli' build && bun run --filter '@goliapkg/sentori-web' build && bun run --filter '@goliapkg/sentori-weapp' build",
     "test:sdks": "bun run --filter '@goliapkg/sentori-*' test"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "^1.0.0",
-    "@changesets/cli": "^3.0.0",
+    "@changesets/changelog-github": "^1.0.1",
+    "@changesets/cli": "^3.1.0",
     "esbuild": "0.28.2"
   }
 }

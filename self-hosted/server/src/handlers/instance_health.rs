@@ -12,7 +12,7 @@ pub async fn get(
 ) -> Result<Json<sentori_snapshot::healthcheck::Report>, (StatusCode, Json<Value>)> {
     let code = if state.cloud.is_some() {
         Some("managed_by_cloud")
-    } else if !ctx.role.is_superadmin() {
+    } else if !ctx.role.is_instance_admin() {
         Some("owner_required")
     } else {
         None

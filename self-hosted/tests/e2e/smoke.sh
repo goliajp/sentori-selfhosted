@@ -11,9 +11,7 @@
 #
 # It asserts the things that have actually broken:
 #
-#   - the owner bootstrap prints a password you can log in with
-#     (a generated password that never reaches the log is a locked
-#     instance);
+#   - the configured owner can sign in and its password stays out of logs;
 #   - an ingest token can post an event and gets a real issue back;
 #   - **a resent event id is accepted rather than 500** — the case a
 #     mobile client hits whenever a response is lost, which until
@@ -40,6 +38,16 @@ BASE="http://127.0.0.1:${PORT}"
 export COMPOSE_PROJECT_NAME="sentori-e2e-$$"
 ENV_FILE=".env.e2e.$$"
 JAR="$(mktemp)"
+METRICS_OVERRIDE=".metrics.e2e.$$.yml"
+export COMPOSE_FILE="docker-compose.yml:${METRICS_OVERRIDE}"
+cat > "$METRICS_OVERRIDE" <<'YAML'
+services:
+  sentori:
+    environment:
+      SENTORI_METRICS_ADDR: "0.0.0.0:9090"
+    ports:
+      - "127.0.0.1::9090"
+YAML
 
 cleanup() {
     # SENTORI_E2E_KEEP leaves the stack up so a passing run can be
@@ -51,21 +59,24 @@ cleanup() {
         echo "→ stack kept: ${COMPOSE_PROJECT_NAME}  (${BASE})"
         echo "  remove it with:"
         echo "    COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME} \\"
-        echo "      docker compose --env-file ${ENV_FILE} down -v --remove-orphans"
-        echo "    rm -f ${ENV_FILE}"
+        echo "      COMPOSE_FILE=${COMPOSE_FILE} docker compose --env-file ${ENV_FILE} down -v --remove-orphans"
+        echo "    rm -f ${ENV_FILE} ${METRICS_OVERRIDE}"
         rm -f "$JAR"
         return
     fi
     docker compose --env-file "$ENV_FILE" down -v --remove-orphans >/dev/null 2>&1 || true
-    rm -f "$ENV_FILE" "$JAR"
+    rm -f "$ENV_FILE" "$METRICS_OVERRIDE" "$JAR"
 }
 trap cleanup EXIT
 
+umask 077
 DB_PASSWORD=e2e-pass
+PASSWORD="$(openssl rand -hex 24)"
 
 cat > "$ENV_FILE" <<EOF
 POSTGRES_PASSWORD=${DB_PASSWORD}
 SENTORI_OWNER_EMAIL=e2e@example.com
+SENTORI_OWNER_PASSWORD=${PASSWORD}
 SENTORI_BASE_URL=${BASE}
 SENTORI_PORT=${PORT}
 RUST_LOG=warn
@@ -108,22 +119,9 @@ for i in $(seq 1 60); do
     sleep 1
 done
 
-# The generated owner password is printed once, at boot. An operator
-# who cannot find it has an instance nobody can log into.
-# `|| true` because a `grep` that matches nothing is a non-zero exit,
-# and under `set -e` that kills the script before the check below can
-# say what went wrong — which is how this step failed silently once.
-PASSWORD=""
-for _ in $(seq 1 10); do
-    PASSWORD="$(docker compose --env-file "$ENV_FILE" logs sentori 2>/dev/null \
-        | tr -d '\r' | sed $'s/\033\[[0-9;]*m//g' \
-        | grep -o 'password=[^ ]*' | head -1 | cut -d= -f2 || true)"
-    [[ -n "$PASSWORD" ]] && break
-    sleep 1
-done
-if [[ -z "$PASSWORD" ]]; then
-    echo "no generated password in the boot log — an instance nobody can log into" >&2
-    docker compose --env-file "$ENV_FILE" logs sentori | tail -30 >&2
+boot_logs="$(docker compose --env-file "$ENV_FILE" logs sentori)"
+if [[ "$boot_logs" == *"$PASSWORD"* ]]; then
+    echo "owner password appeared in startup logs" >&2
     exit 1
 fi
 
@@ -191,14 +189,7 @@ TOP="$(curl -fsS -b "$JAR" "${BASE}/admin/api/events/${STACK_ID}" \
     || { echo "the top frame came back as '${TOP}'" >&2; exit 1; }
 
 echo "→ an issue two people hit outranks one that only one person hit"
-# The inbox has always ordered by `users_count DESC` — but every event
-# this suite sent was anonymous, so every count was 0 and the last
-# tiebreak (recency) decided the whole list. A reviewer read that as
-# "this product sorts by time, not by pain" and was reading the
-# fixture, not the product.
-#
-# Two people on one fingerprint, one person on another, and the
-# ordering has something to work with.
+# Impact sorting ranks the number of affected people ahead of recency.
 for U in alice bob; do
     curl -fsS -X POST "${BASE}/v1/events" -H "Authorization: Bearer ${TOKEN}" \
         -H 'content-type: application/json' \
@@ -218,7 +209,7 @@ curl -fsS -X POST "${BASE}/v1/events" -H "Authorization: Bearer ${TOKEN}" \
    \"stack\":[{\"file\":\"src/pay/receipt.ts\",\"function\":\"fetchReceipt\",\"line\":12,\"column\":3,\"inApp\":true}]}}}" \
     > /dev/null
 
-LIST="$(curl -fsS -b "$JAR" "${BASE}/admin/api/issues?projectId=${PROJECT_ID}")"
+LIST="$(curl -fsS -b "$JAR" "${BASE}/admin/api/issues?projectId=${PROJECT_ID}&sort=impact")"
 TWO="$(echo "$LIST" | jq -r '[.issues[] | select(.title == "PaymentDeclined")][0].usersCount')"
 ONE="$(echo "$LIST" | jq -r '[.issues[] | select(.title == "ReceiptMissing")][0].usersCount')"
 [[ "$TWO" == "2" ]] \
@@ -398,7 +389,10 @@ echo "→ a platform this build does not know is kept, not refused"
 # and a counter says it happened — the stored value is fixed on purpose,
 # because platform is part of the fingerprint and an arbitrary string
 # would split one case per typo.
-BEFORE="$(curl -fsS "${BASE}/metrics" | awk '/^sentori_ingest_unknown_platform_total /{print $2}')"
+METRICS_BASE="http://$(docker compose --env-file "$ENV_FILE" port sentori 9090)"
+[[ "$(curl -sS -o /dev/null -w '%{http_code}' "${BASE}/metrics")" == 404 ]]
+[[ "$(curl -sS -o /dev/null -w '%{http_code}' "${METRICS_BASE}/healthz")" == 404 ]]
+BEFORE="$(curl -fsS "${METRICS_BASE}/metrics" | awk '/^sentori_ingest_unknown_platform_total /{print $2}')"
 [[ -n "$BEFORE" ]] \
     || { echo "/metrics does not carry sentori_ingest_unknown_platform_total" >&2; exit 1; }
 FUTURE_ID="019fe900-0000-7000-8000-0000000e2e10"
@@ -414,7 +408,7 @@ FUTURE="$(cat /tmp/e2e-future.$$)"; rm -f /tmp/e2e-future.$$
 STORED="$(curl -fsS -b "$JAR" "${BASE}/admin/api/events/${FUTURE_ID}" | jq -r '.platform')"
 [[ "$STORED" == "unknown" ]] \
     || { echo "stored platform is '${STORED}', want 'unknown'" >&2; exit 1; }
-AFTER="$(curl -fsS "${BASE}/metrics" | awk '/^sentori_ingest_unknown_platform_total /{print $2}')"
+AFTER="$(curl -fsS "${METRICS_BASE}/metrics" | awk '/^sentori_ingest_unknown_platform_total /{print $2}')"
 [[ "$AFTER" -gt "$BEFORE" ]] \
     || { echo "the counter did not move: ${BEFORE} → ${AFTER}" >&2; exit 1; }
 
@@ -1358,7 +1352,7 @@ SENTORI_BASE="${BASE}" SENTORI_TOKEN="${TOKEN}" \
 # was in before.
 echo "→ /metrics counted the ingest that just happened"
 ingest_counter() {
-    curl -fsS "${BASE}/metrics" \
+    curl -fsS "${METRICS_BASE}/metrics" \
         | awk -v k="sentori_ingest_total{status=\"$1\"}" '$1==k {print $2}'
 }
 

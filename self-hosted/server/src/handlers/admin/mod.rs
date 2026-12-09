@@ -16,4 +16,5 @@ pub mod push_sends;
 pub mod releases;
 pub mod test_push;
 pub mod tokens;
+pub mod user_access;
 pub mod users;

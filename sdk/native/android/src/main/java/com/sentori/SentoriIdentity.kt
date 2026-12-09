@@ -37,8 +37,12 @@ object SentoriIdentity {
         if (value == null) return null
         val normalised = normalise(keyType, value)
         if (normalised.isEmpty()) return null
+        return sha256(normalised)
+    }
+
+    internal fun sha256(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(normalised.toByteArray(Charsets.UTF_8))
+            .digest(value.toByteArray(Charsets.UTF_8))
         val out = StringBuilder(64)
         for (b in digest) {
             val v = b.toInt() and 0xff

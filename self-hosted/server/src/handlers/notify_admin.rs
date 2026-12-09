@@ -154,7 +154,7 @@ pub async fn prefs_list(
          ORDER BY p.name COLLATE \"C\"",
     )
     .bind(ctx.user_id)
-    .bind(ctx.role.is_superadmin())
+    .bind(ctx.role.is_instance_admin())
     .fetch_all(&state.pool)
     .await;
     match rows {

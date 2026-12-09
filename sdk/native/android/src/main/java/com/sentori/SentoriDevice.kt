@@ -41,6 +41,7 @@ object SentoriDevice {
             mutableMapOf<String, Any?>(
                 "os" to "android",
                 "osVersion" to Build.VERSION.RELEASE,
+                "supportedAbis" to Build.SUPPORTED_ABIS.orEmpty().toList(),
                 // The hardware identifier, not a marketing name.
                 // Mapping it would need a table that goes stale with
                 // every launch; the dashboard does that lookup

@@ -11,28 +11,7 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * The only place the SDK talks to the network.
- *
- * Ported from `sdk/react-native/src/transport.ts` and matching the
- * Swift one: batch on a 5 s timer or a 10-deep queue, whichever comes
- * first; three attempts with a doubling delay; a 429 waits out
- * `retryAfterMs`; anything left after that spills to disk and drains
- * on the next launch.
- *
- * The iron rule is harder here than in JavaScript. A JS verb returns
- * because everything after it is a microtask; the JVM has no such
- * floor, so "fire and forget" is a real queue on a real background
- * thread. [enqueue] does one bounded append under a lock and returns —
- * no encoding, no I/O.
- *
- * `HttpURLConnection` rather than OkHttp: a monitoring SDK that drags
- * a networking library into every host app has already broken the
- * footprint half of its own contract, and OkHttp would also mean this
- * SDK's traffic goes through the same interceptors the host installed
- * for its own — which is a surprising place for a crash report to be
- * logged, retried or blocked.
- */
+/** Batches by destination on a serial worker. Capture never waits for network or disk. */
 object SentoriTransport {
 
     private const val FLUSH_INTERVAL_MS = 5_000L
@@ -40,32 +19,11 @@ object SentoriTransport {
     private const val MAX_RETRY = 3
     private const val MAX_PERSISTED = 1000
 
-    /**
-     * Bounded, because an unbounded in-memory queue is a leak with a
-     * nicer name. Past it the oldest go: a crash from ten minutes ago
-     * matters less than the one happening now.
-     */
     private const val MAX_QUEUED = 500
 
     private val lock = Any()
 
-    /**
-     * Work that may only run once the server has taken particular
-     * events.
-     *
-     * Attachments are the reason: the server keys one on an event id
-     * it must already know, so uploading before that event lands is a
-     * guaranteed 404.
-     *
-     * Keyed on ids rather than "the next delivery", which was the
-     * first version and had a race at each end. `flush` hands the send
-     * to a worker and returns, so registering afterwards can miss a
-     * batch that has already come back — on a fast network the uploads
-     * then never happen at all, silently, which is the bug this exists
-     * to prevent. Registering beforehand instead lets an unrelated
-     * batch already in flight fire the block early, into a 404.
-     * Matching on ids has neither end.
-     */
+    // Attachment uploads wait for acceptance of their own parent event IDs.
     private val afterDelivery = mutableListOf<Pair<Set<String>, () -> Unit>>()
 
     /**
@@ -137,7 +95,8 @@ object SentoriTransport {
     fun enqueue(event: Map<String, Any?>) {
         val due: Boolean
         synchronized(lock) {
-            queue.addLast(event)
+            val route = SentoriConfig.current?.routeId
+            queue.addLast(if (route == null || SentoriConfig.ROUTE_KEY in event) event else event + (SentoriConfig.ROUTE_KEY to route))
             while (queue.size > MAX_QUEUED) {
                 queue.removeFirst()
                 dropped += 1
@@ -156,7 +115,8 @@ object SentoriTransport {
     fun countAssert(name: String, ok: Boolean, release: String) {
         val idle: Boolean
         synchronized(lock) {
-            val key = "$name$release"
+            val route = SentoriConfig.current?.routeId
+            val key = "$route$name$release"
             val stat =
                 assertStats.getOrPut(key) {
                     mutableMapOf(
@@ -167,6 +127,7 @@ object SentoriTransport {
                     )
                 }
             val field = if (ok) "passDelta" else "failDelta"
+            stat[SentoriConfig.ROUTE_KEY] = route
             stat[field] = (stat[field] as Int) + 1
             idle = queue.isEmpty()
         }
@@ -205,25 +166,40 @@ object SentoriTransport {
         }
 
         worker.execute {
-            val resolved = events.map { Sentori.prepareEvent(it) }
-            val envelope = mutableMapOf<String, Any?>("events" to resolved)
-            if (stats.isNotEmpty()) envelope["assertStats"] = stats
-            config.backendHealthUrl?.let { envelope["backendHealthUrl"] = it }
-            if (lost > 0) envelope["droppedEvents"] = lost
-            when (sendWithRetry(envelope, config)) {
-                Outcome.DELIVERED -> {
-                    synchronized(lock) { delivered += events.size }
-                    settle(events, accepted = true)
+            val route = { row: Map<String, Any?> -> row[SentoriConfig.ROUTE_KEY] as? String ?: config.routeId }
+            val groups = events.groupBy(route)
+            val counters = stats.groupBy(route)
+            for (id in groups.keys + counters.keys) {
+                val resolved = groups[id].orEmpty().map { Sentori.prepareEvent(it) }
+                val destination = SentoriConfig.destination(id)
+                if (destination == null) {
+                    persist(resolved.filterNot { "_sentoriCrashFile" in it })
+                    continue
                 }
-                // Handled, but not accepted. Nothing to retry and
-                // nothing to count.
-                Outcome.DROPPED -> settle(events, accepted = false)
-                // Spilled, not lost: `drainPersisted` puts these back
-                // through this path on the next start with the same
-                // ids, so anything waiting on them keeps waiting.
-                else -> persist(resolved)
+                if (!deliver(resolved, destination, counters[id].orEmpty(), if (id == config.routeId) lost else 0)) {
+                    persist(resolved.filterNot { "_sentoriCrashFile" in it })
+                }
             }
         }
+    }
+
+    private fun deliver(
+        events: List<Map<String, Any?>>, destination: SentoriConfig,
+        stats: List<Map<String, Any?>> = emptyList(), lost: Int = 0,
+    ): Boolean {
+        val envelope = mutableMapOf<String, Any?>("events" to events.map(::wireEvent))
+        if (stats.isNotEmpty()) envelope["assertStats"] = stats.map(::wireEvent)
+        destination.backendHealthUrl?.let { envelope["backendHealthUrl"] = it }
+        if (lost > 0) envelope["droppedEvents"] = lost
+        when (sendWithRetry(envelope, destination)) {
+            Outcome.DELIVERED -> {
+                synchronized(lock) { delivered += events.size }
+                settle(events, accepted = true)
+            }
+            Outcome.DROPPED -> settle(events, accepted = false)
+            else -> return false
+        }
+        return true
     }
 
     // ── the network ───────────────────────────────────────────────
@@ -263,18 +239,7 @@ object SentoriTransport {
         return Outcome.FAILED
     }
 
-    /**
-     * Test seam: skip the network and return this outcome.
-     * `0` delivered, `1` dropped, anything else failed.
-     *
-     * The iOS suite arrived here after two attempts to provoke a real
-     * failure by sending to a closed port: one CI runner dropped the
-     * packet and waited out the timeout, another answered in a way
-     * that read as a 4xx — and both times a working transport was
-     * reported broken. What these tests are about is the spill, the
-     * drain and the ordering, not TCP; `android-live-ingest` is what
-     * exercises the wire.
-     */
+    // Force a terminal network outcome for deterministic spill tests.
     internal var forcedOutcomeForTests: Int? = null
 
     private fun sendOnce(envelope: Map<String, Any?>, config: SentoriConfig): Outcome {
@@ -384,19 +349,9 @@ object SentoriTransport {
         return File(dir, "pending-events.json")
     }
 
-    /**
-     * The spill is the last place a failed batch can go, so every way it
-     * can fail counts the batch instead of returning.
-     *
-     * Both used to be silent: no spill directory — which is the
-     * documented in-memory-only mode, where every failed send loses its
-     * batch — and a write that throws, a full disk being the ordinary
-     * cause. The events had already left the queue, so they existed
-     * nowhere, and `dropped` stayed put: the next envelope reported the
-     * gap as quiet. A full disk still must not become the host's
-     * problem, and now it is not silent either.
-     */
+    // Disk exhaustion is reported as loss on the next successful batch.
     private fun persist(events: List<Map<String, Any?>>) {
+        if (events.isEmpty()) return
         val file = spillFile() ?: return countDropped(events.size)
         try {
             val all = readPersisted().toMutableList()
@@ -409,7 +364,7 @@ object SentoriTransport {
                 all.removeAt(0)
                 trimmed += 1
             }
-            file.writeText(toJson(all).toString())
+            writeSpill(file, all)
             countDropped(trimmed)
         } catch (_: Throwable) {
             countDropped(events.size)
@@ -441,40 +396,48 @@ object SentoriTransport {
         synchronized(lock) { dropped += n }
     }
 
+    private fun writeSpill(file: File, rows: List<Map<String, Any?>>) {
+        val staging = File(file.parentFile, file.name + ".tmp")
+        staging.writeText(toJson(rows).toString())
+        check(staging.renameTo(file))
+    }
+
     private fun readPersisted(): List<Map<String, Any?>> {
         val file = spillFile() ?: return emptyList()
         if (!file.exists()) return emptyList()
         return try {
             val arr = JSONArray(file.readText())
-            (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }
+            (0 until arr.length()).map { arr.getJSONObject(it).toMap() }
         } catch (_: Throwable) {
             emptyList()
         }
     }
 
-    private fun fromJson(o: JSONObject): Map<String, Any?> {
-        val out = mutableMapOf<String, Any?>()
-        for (k in o.keys()) {
-            out[k] =
-                when (val v = o.get(k)) {
-                    is JSONObject -> fromJson(v)
-                    JSONObject.NULL -> null
-                    else -> v
-                }
-        }
-        return out
-    }
-
-    /**
-     * Read the spill, clear it, put the events back through the normal
-     * path — clearing first, so a batch that fails again spills once
-     * rather than doubling.
-     */
+    // Keep routed records on disk until the worker receives a terminal response.
     private fun drainPersisted() {
         val pendingEvents = readPersisted()
         if (pendingEvents.isEmpty()) return
+        if (SentoriConfig.hasDestinationCatalog) {
+            val remaining = mutableListOf<Map<String, Any?>>()
+            for ((route, rows) in pendingEvents.groupBy { it[SentoriConfig.ROUTE_KEY] as? String }) {
+                val destination = SentoriConfig.destination(route)
+                if (destination == null) {
+                    remaining.addAll(rows)
+                    continue
+                }
+                for (batch in rows.chunked(BATCH_SIZE)) {
+                    if (!deliver(batch, destination)) remaining.addAll(batch)
+                }
+            }
+            spillFile()?.let { file ->
+                if (remaining.isEmpty()) file.delete() else runCatching { writeSpill(file, remaining) }
+            }
+            return
+        }
         spillFile()?.delete()
-        pendingEvents.forEach { enqueue(it) }
+        pendingEvents.forEach {
+            enqueue(if (SentoriConfig.ROUTE_KEY in it) it else it + (SentoriConfig.ROUTE_KEY to SentoriConfig.destination(null)?.routeId))
+        }
         flush()
     }
 
@@ -513,29 +476,18 @@ object SentoriTransport {
         }
     }
 
-    internal fun peekQueue(): List<Map<String, Any?>> = synchronized(lock) { queue.toList() }.map { Sentori.prepareEvent(it) }
+    private fun wireEvent(row: Map<String, Any?>) = row - SentoriConfig.ROUTE_KEY - "_sentoriCrashFile"
+
+    internal fun peekQueue(): List<Map<String, Any?>> = synchronized(lock) { queue.toList() }.map { wireEvent(Sentori.prepareEvent(it)) }
 
     internal fun peekAssertStats(): List<Map<String, Any?>> =
         synchronized(lock) { assertStats.values.map { it.toMap() } }
 
     internal fun peekPersisted(): List<Map<String, Any?>> = readPersisted()
 
-    /**
-     * Events the server actually accepted. A test that checks only for
-     * the absence of a spill passes while retries are still in flight
-     * — which is how the iOS live suite went green against a server
-     * that had stored nothing.
-     */
     internal fun peekDelivered(): Int = synchronized(lock) { delivered }
 
     internal fun peekDropped(): Int = synchronized(lock) { dropped }
 
-    /**
-     * How many blocks are still waiting on events. Without this a test
-     * cannot tell "discarded because the server refused it" from "has
-     * not been reached yet", and the version that tried instead
-     * flipped the forced outcome mid-send — measuring the race rather
-     * than the rule.
-     */
     internal fun peekWaiting(): Int = synchronized(lock) { afterDelivery.size }
 }

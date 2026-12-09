@@ -10,7 +10,7 @@ import { DataTable, ErrorBanner, Select, TimeAgo, formatBytes } from '../compone
 import { useShell } from '../App';
 import { useT } from '../i18n';
 import type { MessageKey } from '../i18n/en';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, isInstanceAdmin } from '../lib/api';
 import { appDisplayLabel } from '../lib/app-name';
 import { commandId } from '../lib/team-contract';
 import { useDocumentSearchParams } from '../lib/search-params';
@@ -34,7 +34,7 @@ function useCommand(project:string,saved:(id:string)=>void) {
 }
 export default function WebMonitoringPage() {
   const {activeProject,me}=useShell(),t=useT();
-  return activeProject?<WebMonitoring key={activeProject.id} project={activeProject.id} owner={me.role==='superadmin'}/>:<div className="production-page"><Heading title={t('web.title')}/><Surface><Link className="text-link" to="/projects">{t('team.chooseProject')}</Link></Surface></div>;
+  return activeProject?<WebMonitoring key={activeProject.id} project={activeProject.id} owner={isInstanceAdmin(me.role)}/>:<div className="production-page"><Heading title={t('web.title')}/><Surface><Link className="text-link" to="/projects">{t('team.chooseProject')}</Link></Surface></div>;
 }
 function WebMonitoring({project,owner}:{project:string;owner:boolean}) {
   const t=useT(),[params,setParams]=useSearchParams(),current=useDocumentSearchParams();

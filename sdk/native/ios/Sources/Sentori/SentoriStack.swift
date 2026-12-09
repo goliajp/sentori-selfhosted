@@ -62,6 +62,7 @@ enum SentoriStack {
         addresses.map { boxed in
             let addr = boxed.uintValue
             var frame: [String: Any] = [
+                "addr": UInt64(addr),
                 "function": "<unresolved>",
                 "file": "<unknown>",
                 "line": 0,
@@ -77,7 +78,6 @@ enum SentoriStack {
                 frame["file"] = image
                 frame["inApp"] = isApp(image)
             }
-            frame["addr"] = UInt64(addr)
             if let fbase = info.dli_fbase {
                 frame["imageBase"] = UInt64(UInt(bitPattern: fbase))
                 if let uuid = SentoriImage.uuid(atBase: fbase) {

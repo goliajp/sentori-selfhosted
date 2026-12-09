@@ -1,0 +1,555 @@
+{
+  "sourceCommit": "09ee04dfb99b41a06186fee366c0a6b388b13f75",
+  "rules": {
+    "no-eval": [
+      "lint/security/noGlobalEval"
+    ],
+    "no-script-url": [
+      "lint/security/noScriptUrl"
+    ],
+    "no-extra-boolean-cast": [
+      "lint/complexity/noExtraBooleanCast"
+    ],
+    "no-useless-return": [
+      "lint/complexity/noUselessReturn"
+    ],
+    "no-implicit-coercion": [
+      "lint/complexity/noImplicitCoercions"
+    ],
+    "no-regex-spaces": [
+      "lint/complexity/noAdjacentSpacesInRegex"
+    ],
+    "no-useless-catch": [
+      "lint/complexity/noUselessCatch"
+    ],
+    "dot-notation": [
+      "lint/complexity/useLiteralKeys"
+    ],
+    "no-useless-computed-key": [
+      "lint/complexity/useLiteralKeys"
+    ],
+    "no-div-regex": [
+      "lint/complexity/noDivRegex"
+    ],
+    "prefer-numeric-literals": [
+      "lint/complexity/useNumericLiterals"
+    ],
+    "no-lone-blocks": [
+      "lint/complexity/noUselessLoneBlockStatements"
+    ],
+    "no-sequences": [
+      "lint/complexity/noCommaOperator"
+    ],
+    "no-extra-label": [
+      "lint/complexity/noUselessLabel"
+    ],
+    "max-nested-callbacks": [
+      "lint/complexity/noExcessiveNestedCallbacks"
+    ],
+    "complexity": [
+      "lint/complexity/noExcessiveCognitiveComplexity"
+    ],
+    "no-undef-init": [
+      "lint/complexity/noUselessUndefinedInitialization"
+    ],
+    "no-unneeded-ternary": [
+      "lint/complexity/noUselessTernary"
+    ],
+    "prefer-arrow-callback": [
+      "lint/complexity/useArrowFunction"
+    ],
+    "no-useless-escape": [
+      "lint/complexity/noUselessEscapeInRegex"
+    ],
+    "prefer-rest-params": [
+      "lint/complexity/noArguments"
+    ],
+    "no-useless-rename": [
+      "lint/complexity/noUselessRename"
+    ],
+    "prefer-regex-literals": [
+      "lint/complexity/useRegexLiterals"
+    ],
+    "no-useless-concat": [
+      "lint/complexity/noUselessStringConcat"
+    ],
+    "no-void": [
+      "lint/complexity/noVoid"
+    ],
+    "max-lines-per-function": [
+      "lint/complexity/noExcessiveLinesPerFunction"
+    ],
+    "no-useless-constructor": [
+      "lint/complexity/noUselessConstructor"
+    ],
+    "max-params": [
+      "lint/complexity/useMaxParams"
+    ],
+    "no-plusplus": [
+      "lint/style/noIncrementDecrement"
+    ],
+    "no-continue": [
+      "lint/style/noContinue"
+    ],
+    "preserve-caught-error": [
+      "lint/style/useErrorCause"
+    ],
+    "prefer-template": [
+      "lint/style/useTemplate"
+    ],
+    "no-else-return": [
+      "lint/style/noUselessElse"
+    ],
+    "no-magic-numbers": [
+      "lint/style/noMagicNumbers"
+    ],
+    "no-new-wrappers": [
+      "lint/style/useConsistentBuiltinInstantiation"
+    ],
+    "no-new-native-nonconstructor": [
+      "lint/style/useConsistentBuiltinInstantiation",
+      "lint/correctness/noInvalidBuiltinInstantiation"
+    ],
+    "max-classes-per-file": [
+      "lint/style/noExcessiveClassesPerFile"
+    ],
+    "prefer-const": [
+      "lint/style/useConst"
+    ],
+    "class-methods-use-this": [
+      "lint/style/useThisInClassMethods"
+    ],
+    "vars-on-top": [
+      "lint/style/useVarsOnTop"
+    ],
+    "curly": [
+      "lint/style/useBlockStatements"
+    ],
+    "no-nested-ternary": [
+      "lint/style/noNestedTernary"
+    ],
+    "prefer-spread": [
+      "lint/style/useSpreadOverApply"
+    ],
+    "grouped-accessor-pairs": [
+      "lint/style/useGroupedAccessorPairs"
+    ],
+    "no-array-constructor": [
+      "lint/style/useArrayLiterals"
+    ],
+    "object-shorthand": [
+      "lint/style/useConsistentObjectDefinitions"
+    ],
+    "yoda": [
+      "lint/style/noYodaExpression"
+    ],
+    "no-negated-condition": [
+      "lint/style/noNegationElse"
+    ],
+    "no-ternary": [
+      "lint/style/noTernary"
+    ],
+    "no-multi-assign": [
+      "lint/style/noMultiAssign"
+    ],
+    "one-var": [
+      "lint/style/useSingleVarDeclarator"
+    ],
+    "prefer-object-spread": [
+      "lint/style/useObjectSpread"
+    ],
+    "prefer-destructuring": [
+      "lint/style/useDestructuring"
+    ],
+    "no-restricted-globals": [
+      "lint/style/noRestrictedGlobals"
+    ],
+    "symbol-description": [
+      "lint/style/useSymbolDescription"
+    ],
+    "no-process-env": [
+      "lint/style/noProcessEnv"
+    ],
+    "arrow-body-style": [
+      "lint/style/useConsistentArrowReturn"
+    ],
+    "no-restricted-imports": [
+      "lint/style/noRestrictedImports"
+    ],
+    "max-lines": [
+      "lint/style/noExcessiveLinesPerFile"
+    ],
+    "no-multi-str": [
+      "lint/style/noMultilineString"
+    ],
+    "no-throw-literal": [
+      "lint/style/useThrowOnlyError"
+    ],
+    "require-unicode-regexp": [
+      "lint/style/useUnicodeRegex"
+    ],
+    "camelcase": [
+      "lint/style/Alice"
+    ],
+    "operator-assignment": [
+      "lint/style/useShorthandAssign"
+    ],
+    "no-param-reassign": [
+      "lint/style/noParameterAssign"
+    ],
+    "prefer-exponentiation-operator": [
+      "lint/style/useExponentiationOperator"
+    ],
+    "prefer-named-capture-group": [
+      "lint/style/useNamedCaptureGroup"
+    ],
+    "no-lonely-if": [
+      "lint/style/useCollapsedElseIf"
+    ],
+    "default-param-last": [
+      "lint/style/useDefaultParameterLast"
+    ],
+    "default-case": [
+      "lint/style/useDefaultSwitchClause"
+    ],
+    "no-label-var": [
+      "lint/suspicious/noLabelVar"
+    ],
+    "no-dupe-class-members": [
+      "lint/suspicious/noDuplicateClassMembers"
+    ],
+    "no-prototype-builtins": [
+      "lint/suspicious/noPrototypeBuiltins"
+    ],
+    "prefer-object-has-own": [
+      "lint/suspicious/noPrototypeBuiltins"
+    ],
+    "default-case-last": [
+      "lint/suspicious/useDefaultSwitchClauseLast"
+    ],
+    "no-unsafe-negation": [
+      "lint/suspicious/noUnsafeNegation"
+    ],
+    "no-negated-in-lhs": [
+      "lint/suspicious/noUnsafeNegation"
+    ],
+    "no-debugger": [
+      "lint/suspicious/noDebugger"
+    ],
+    "array-callback-return": [
+      "lint/suspicious/useIterableCallbackReturn"
+    ],
+    "guard-for-in": [
+      "lint/suspicious/useGuardForIn"
+    ],
+    "no-irregular-whitespace": [
+      "lint/suspicious/noIrregularWhitespace"
+    ],
+    "no-redeclare": [
+      "lint/suspicious/noRedeclare"
+    ],
+    "no-cond-assign": [
+      "lint/suspicious/noAssignInExpressions"
+    ],
+    "no-shadow-restricted-names": [
+      "lint/suspicious/noShadowRestrictedNames"
+    ],
+    "no-async-promise-executor": [
+      "lint/suspicious/noAsyncPromiseExecutor"
+    ],
+    "no-unassigned-vars": [
+      "lint/suspicious/noUnassignedVariables"
+    ],
+    "init-declarations": [
+      "lint/suspicious/noUnassignedVariables"
+    ],
+    "no-class-assign": [
+      "lint/suspicious/noClassAssign"
+    ],
+    "eqeqeq": [
+      "lint/suspicious/noDoubleEquals"
+    ],
+    "no-dupe-keys": [
+      "lint/suspicious/noDuplicateObjectKeys"
+    ],
+    "no-unused-expressions": [
+      "lint/suspicious/noUnusedExpressions"
+    ],
+    "no-catch-shadow": [
+      "lint/suspicious/noShadow"
+    ],
+    "no-shadow": [
+      "lint/suspicious/noShadow"
+    ],
+    "no-useless-backreference": [
+      "lint/suspicious/noUselessRegexBackrefs"
+    ],
+    "no-control-regex": [
+      "lint/suspicious/noControlCharactersInRegex"
+    ],
+    "no-dupe-else-if": [
+      "lint/suspicious/noDuplicateElseIf"
+    ],
+    "require-await": [
+      "lint/suspicious/useAwait"
+    ],
+    "no-octal-escape": [
+      "lint/suspicious/noOctalEscape"
+    ],
+    "no-self-compare": [
+      "lint/suspicious/noSelfCompare"
+    ],
+    "no-dupe-args": [
+      "lint/suspicious/noDuplicateParameters"
+    ],
+    "no-empty": [
+      "lint/suspicious/noEmptyBlockStatements"
+    ],
+    "no-empty-static-block": [
+      "lint/suspicious/noEmptyBlockStatements"
+    ],
+    "no-empty-function": [
+      "lint/suspicious/noEmptyBlockStatements"
+    ],
+    "no-sparse-arrays": [
+      "lint/suspicious/noSparseArray"
+    ],
+    "no-ex-assign": [
+      "lint/suspicious/noCatchAssign"
+    ],
+    "no-labels": [
+      "lint/suspicious/noConfusingLabels"
+    ],
+    "no-compare-neg-zero": [
+      "lint/suspicious/noCompareNegZero"
+    ],
+    "no-import-assign": [
+      "lint/suspicious/noImportAssign"
+    ],
+    "no-var": [
+      "lint/suspicious/noVar"
+    ],
+    "no-func-assign": [
+      "lint/suspicious/noFunctionAssign"
+    ],
+    "no-misleading-character-class": [
+      "lint/suspicious/noMisleadingCharacterClass"
+    ],
+    "strict": [
+      "lint/suspicious/useStrictMode"
+    ],
+    "no-constant-binary-expression": [
+      "lint/suspicious/noConstantBinaryExpressions"
+    ],
+    "no-loop-func": [
+      "lint/suspicious/noLoopFunc"
+    ],
+    "no-return-assign": [
+      "lint/suspicious/noReturnAssign"
+    ],
+    "no-bitwise": [
+      "lint/suspicious/noBitwiseOperators"
+    ],
+    "no-template-curly-in-string": [
+      "lint/suspicious/noTemplateCurlyInString"
+    ],
+    "no-with": [
+      "lint/suspicious/noWith"
+    ],
+    "no-global-assign": [
+      "lint/suspicious/noGlobalAssign"
+    ],
+    "no-native-reassign": [
+      "lint/suspicious/noGlobalAssign"
+    ],
+    "no-proto": [
+      "lint/suspicious/noProto"
+    ],
+    "getter-return": [
+      "lint/suspicious/useGetterReturn"
+    ],
+    "no-alert": [
+      "lint/suspicious/noAlert"
+    ],
+    "no-duplicate-case": [
+      "lint/suspicious/noDuplicateCase"
+    ],
+    "no-fallthrough": [
+      "lint/suspicious/noFallthroughSwitchClause"
+    ],
+    "no-console": [
+      "lint/suspicious/noConsole"
+    ],
+    "no-eq-null": [
+      "lint/suspicious/noEqualsToNull"
+    ],
+    "no-unreachable": [
+      "lint/correctness/noUnreachable"
+    ],
+    "no-empty-character-class": [
+      "lint/correctness/noEmptyCharacterClassInRegex"
+    ],
+    "no-unused-labels": [
+      "lint/correctness/noUnusedLabels"
+    ],
+    "require-yield": [
+      "lint/correctness/useYield"
+    ],
+    "radix": [
+      "lint/correctness/useParseIntRadix"
+    ],
+    "no-this-before-super": [
+      "lint/correctness/noUnreachableSuper"
+    ],
+    "no-new": [
+      "lint/correctness/noUnusedInstantiation"
+    ],
+    "no-nonoctal-decimal-escape": [
+      "lint/correctness/noNonoctalDecimalEscape"
+    ],
+    "no-constructor-return": [
+      "lint/correctness/noConstructorReturn"
+    ],
+    "constructor-super": [
+      "lint/correctness/noInvalidConstructorSuper"
+    ],
+    "no-unsafe-finally": [
+      "lint/correctness/noUnsafeFinally"
+    ],
+    "no-empty-pattern": [
+      "lint/correctness/noEmptyPattern"
+    ],
+    "no-setter-return": [
+      "lint/correctness/noSetterReturn"
+    ],
+    "no-inner-declarations": [
+      "lint/correctness/noInnerDeclarations"
+    ],
+    "no-constant-condition": [
+      "lint/correctness/noConstantCondition"
+    ],
+    "no-new-symbol": [
+      "lint/correctness/noInvalidBuiltinInstantiation"
+    ],
+    "no-use-before-define": [
+      "lint/correctness/noInvalidUseBeforeDeclaration"
+    ],
+    "no-obj-calls": [
+      "lint/correctness/noGlobalObjectCalls"
+    ],
+    "no-undef": [
+      "lint/correctness/noUndeclaredVariables"
+    ],
+    "no-loss-of-precision": [
+      "lint/correctness/noPrecisionLoss"
+    ],
+    "use-isnan": [
+      "lint/correctness/useIsNan"
+    ],
+    "no-case-declarations": [
+      "lint/correctness/noSwitchDeclarations"
+    ],
+    "no-const-assign": [
+      "lint/correctness/noConstAssign"
+    ],
+    "no-self-assign": [
+      "lint/correctness/noSelfAssign"
+    ],
+    "no-unsafe-optional-chaining": [
+      "lint/correctness/noUnsafeOptionalChaining"
+    ],
+    "no-unused-vars": [
+      "lint/correctness/noUnusedVariables"
+    ],
+    "for-direction": [
+      "lint/correctness/useValidForDirection"
+    ],
+    "no-unused-private-class-members": [
+      "lint/correctness/noUnusedPrivateClassMembers"
+    ],
+    "valid-typeof": [
+      "lint/correctness/useValidTypeof"
+    ],
+    "no-unmodified-loop-condition": [
+      "lint/nursery/noUnmodifiedLoopCondition"
+    ],
+    "no-restricted-properties": [
+      "lint/nursery/noJsRestrictedProperties"
+    ],
+    "no-new-require": [
+      "lint/nursery/noNewRequire"
+    ],
+    "no-promise-executor-return": [
+      "lint/nursery/noPromiseExecutorReturn"
+    ],
+    "no-extend-native": [
+      "lint/nursery/noExtendNative"
+    ],
+    "no-useless-assignment": [
+      "lint/nursery/noUselessAssignment"
+    ],
+    "accessor-pairs": [
+      "lint/nursery/useAccessorPairs"
+    ],
+    "no-caller": [
+      "lint/nursery/noArgumentsCallerOrCallee"
+    ],
+    "func-names": [
+      "lint/nursery/useNamedFunction"
+    ],
+    "no-useless-call": [
+      "lint/nursery/noUselessCall"
+    ],
+    "no-invalid-this": [
+      "lint/nursery/noInvalidThis"
+    ],
+    "max-depth": [
+      "lint/nursery/noExcessiveNestedBlocks"
+    ],
+    "func-style": [
+      "lint/nursery/useConsistentFunctionStyle"
+    ],
+    "new-cap": [
+      "lint/nursery/useCapitalizedConstructors"
+    ],
+    "prefer-promise-reject-errors": [
+      "lint/nursery/usePromiseRejectErrors"
+    ],
+    "no-process-exit": [
+      "lint/nursery/noProcessExit"
+    ],
+    "unicode-bom": [
+      "lint/nursery/useConsistentUnicodeBom"
+    ],
+    "no-object-constructor": [
+      "lint/nursery/noObjectConstructor"
+    ],
+    "no-new-object": [
+      "lint/nursery/noObjectConstructor"
+    ],
+    "func-name-matching": [
+      "lint/nursery/useMatchingFunctionName"
+    ],
+    "max-statements": [
+      "lint/nursery/noExcessiveStatementsPerFunction"
+    ],
+    "no-underscore-dangle": [
+      "lint/nursery/noDanglingUnderscore"
+    ],
+    "no-octal": [
+      "lint/nursery/noOctal"
+    ],
+    "no-implied-eval": [
+      "lint/nursery/noImpliedEval"
+    ],
+    "no-new-func": [
+      "lint/nursery/noImpliedEval"
+    ],
+    "no-delete-var": [
+      "lint/performance/noDelete"
+    ],
+    "no-await-in-loop": [
+      "lint/performance/noAwaitInLoops"
+    ]
+  }
+}

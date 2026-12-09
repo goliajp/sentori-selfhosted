@@ -35,6 +35,8 @@ export type StackFrame = {
   addr?: number;
   imageBase?: number;
   imageUuid?: string;
+  buildId?: string;
+  relPc?: string;
 };
 
 const MAX_FRAMES = 40;

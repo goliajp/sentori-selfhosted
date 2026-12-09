@@ -22,7 +22,7 @@ pub(super) fn internal(error: impl std::fmt::Display) -> Error {
     fail(StatusCode::INTERNAL_SERVER_ERROR, "internal")
 }
 pub(super) fn owner(ctx: &SessionContext) -> Result<(), Error> {
-    if ctx.role.is_superadmin() {
+    if ctx.role.is_instance_admin() {
         Ok(())
     } else {
         Err(fail(StatusCode::FORBIDDEN, "owner_required"))

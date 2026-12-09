@@ -10,22 +10,16 @@ image (API + dashboard) plus postgres.
 git clone <this-repo> sentori && cd sentori/self-hosted/docker
 
 cp .env.example .env
-# Set the three required values:
+# Configure the instance:
 #   POSTGRES_PASSWORD   — any strong secret
 #   SENTORI_OWNER_EMAIL — your sign-in address
+#   SENTORI_OWNER_PASSWORD — your initial sign-in password
 #   SENTORI_BASE_URL    — public origin (keep the default for a local try-out)
 
 # --pull always matters if you ever tried Sentori before: `up` reuses
 # a cached `:latest` without asking the registry, so an old image
 # would start and look perfectly healthy.
 docker compose up -d --pull always
-```
-
-If you didn't set `SENTORI_OWNER_PASSWORD`, the first boot
-generates one — grab it from the log:
-
-```bash
-docker compose logs sentori | grep password
 ```
 
 Open `http://localhost:8080`, sign in as the owner, and you're on
@@ -68,7 +62,8 @@ Set the `SENTORI_SMTP_*` values in `.env` and restart. New issues
 and regressions then mail the owner and assigned admins;
 **Settings → Notifications** has per-project switches and a
 test-email button. Without SMTP everything else works — the page
-just shows the channel as not configured.
+just shows the channel as not configured, and the owner hands out
+password links from **Settings → Users** instead of email.
 
 ## Operator commands
 

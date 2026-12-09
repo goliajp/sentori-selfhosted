@@ -10,6 +10,13 @@ package com.sentori
  */
 object SentoriScope {
 
+    internal fun captureContext(group: String?): Map<String, Any?>? {
+        val scoped = context
+        if (group != null) return scoped.orEmpty() + ("group" to group)
+        if (SentoriConfig.hasDestinationCatalog) return (scoped.orEmpty() - "group").takeIf { it.isNotEmpty() }
+        return scoped
+    }
+
     private val lock = Any()
     private var _userKey: String? = null
     private var _traits: Map<String, Any?>? = null

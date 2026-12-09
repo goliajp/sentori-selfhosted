@@ -29,7 +29,7 @@ import Foundation
     /// Start the watchdog. Idempotent. **Must be called from the main
     /// thread** so the sampler can capture main's mach port; if called
     /// from a background thread the sampler stays uninstalled and the
-    /// watchdog falls back to `Thread.callStackSymbols`.
+    /// report records that the main thread could not be sampled.
     @objc public static func start(timeoutMs: Int, intervalMs: Int, force: Bool) {
         lock.lock()
         defer { lock.unlock() }
@@ -104,53 +104,12 @@ import Foundation
         let release = (cfg["release"] as? String) ?? "unknown"
         let environment = (cfg["environment"] as? String) ?? "prod"
 
-        // Try the Mach-based main-thread sampler first. It walks
-        // main's frame pointer chain via thread_get_state +
-        // vm_read_overwrite. Returns [] on
-        // non-arm64 platforms or if installMainThreadHandle was never
-        // called from main; we then fall back to this thread's own
-        // stack — biased toward dispatch machinery but better than
-        // nothing.
+        // Only a sample of the blocked main thread belongs in this stack.
         let pcs = SentoriThreadSampler.captureMainThreadFrames(maxFrames: 64)
-        let frames: [[String: Any]]
-        let stackSource: String
-        if !pcs.isEmpty {
-            frames = pcs.map { pc -> [String: Any] in
-                return [
-                    "function": "<unsymbolicated>",
-                    "file": "<unknown>",
-                    "line": 0,
-                    "instructionAddress": String(format: "0x%llx", pc.uint64Value),
-                    "arch": "arm64",
-                    "inApp": true,
-                ]
-            }
-            stackSource = "sentori.hangWatchdog.sampler"
-        } else {
-            frames = Thread.callStackSymbols.map { sym -> [String: Any] in
-                let parts = sym.split(
-                    separator: " ", omittingEmptySubsequences: true
-                ).map(String.init)
-                let module = parts.count > 1 ? parts[1] : "<unknown>"
-                let function =
-                    parts.count > 3
-                    ? parts.dropFirst(3).joined(separator: " ")
-                    : "<anonymous>"
-                return [
-                    "function": function,
-                    "file": module,
-                    "line": 0,
-                    "inApp": !module.contains("UIKit")
-                        && !module.contains("Foundation")
-                        && !module.contains("CoreFoundation")
-                        && !module.contains("libsystem")
-                        && !module.contains("libobjc"),
-                ]
-            }
-            stackSource = "sentori.hangWatchdog.no-sampler"
-        }
+        let frames = SentoriStack.resolve(pcs)
+        let stackSource = pcs.isEmpty ? "sentori.hangWatchdog.no-sampler" : "sentori.hangWatchdog.sampler"
 
-        let event: [String: Any] = [
+        var event: [String: Any] = [
             "id": UUID().uuidString.lowercased(),
             "timestamp": iso8601(Date()),
             "kind": "anr",
@@ -176,6 +135,8 @@ import Foundation
             "traceId": NSNull(),
             "spanId": NSNull(),
         ]
+        event["_sentoriIngestRoute"] = cfg["_sentoriIngestRoute"]
+        event["group"] = cfg["group"]
 
         guard
             let docs = FileManager.default.urls(

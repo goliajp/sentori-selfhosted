@@ -1,4 +1,6 @@
-//! Admin account management (superadmin only).
+//! Admin account management (owner only). Disable and password links are
+//! in `user_access`; the support account is created from configuration
+//! and cannot be deleted here.
 //!
 //! The owner creates admins with an initial password (no invite
 //! email flow — hand it over in person or let them reset via
@@ -22,7 +24,7 @@ use crate::session_mw::SessionContext;
 use crate::state::AppState;
 
 fn superadmin_only(ctx: &SessionContext) -> Result<(), (StatusCode, Json<Value>)> {
-    if ctx.role.is_superadmin() {
+    if ctx.role.is_owner() {
         Ok(())
     } else {
         Err((
@@ -40,11 +42,13 @@ pub async fn list(
         return e;
     }
     let rows = sqlx::query(
-        "SELECT u.id, u.email, u.role, u.display_name, u.created_at, u.last_login_at, \
+        "SELECT u.id, u.email, u.role, u.display_name, u.created_at, u.last_login_at, u.disabled_at, u.mfa_enabled_at IS NOT NULL AS mfa_enabled, \
+                u.password_hash <> $1 AS password_set, \
                 COALESCE(array_agg(pa.project_id) FILTER (WHERE pa.project_id IS NOT NULL), '{}') AS projects \
          FROM users u LEFT JOIN project_assignments pa ON pa.user_id = u.id \
          GROUP BY u.id ORDER BY u.created_at",
     )
+    .bind(crate::password_links::UNSET_PASSWORD)
     .fetch_all(&state.pool)
     .await;
     match rows {
@@ -59,6 +63,9 @@ pub async fn list(
                         "displayName": r.get::<Option<String>, _>("display_name"),
                         "createdAt": crate::wire_time::rfc3339(r.get("created_at")),
                         "lastLoginAt": crate::wire_time::rfc3339_opt(r.get("last_login_at")),
+                        "disabledAt": crate::wire_time::rfc3339_opt(r.get("disabled_at")),
+                        "passwordSet": r.get::<bool, _>("password_set"),
+                        "mfaEnabled": r.get::<bool, _>("mfa_enabled"),
                         "projects": r.get::<Vec<Uuid>, _>("projects"),
                     })
                 })

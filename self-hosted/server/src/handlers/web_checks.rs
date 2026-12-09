@@ -395,7 +395,7 @@ pub async fn admin_command(
     Json(b): Json<Command>,
 ) -> Result<Json<Value>, Reply> {
     super::admin::tokens::ensure_project_access(&s, &c, p).await?;
-    if !c.role.is_superadmin() {
+    if !c.role.is_instance_admin() {
         return Err(reject(StatusCode::FORBIDDEN, "superadmin_only"));
     }
     command(&s, p, b, Some(c.user_id), None).await

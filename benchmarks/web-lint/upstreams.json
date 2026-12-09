@@ -1,0 +1,224 @@
+[
+  {
+    "name": "eslint",
+    "version": "10.14.0",
+    "repository": "https://github.com/eslint/eslint.git",
+    "ref": "12cbff4125db3f6446f72fa0c48c46b92b120427",
+    "sourcePaths": [],
+    "registryIntegrity": "sha512-T0pNsxkb9IKmtQjhpK3d7nWOpFv+YHuMbTJnSVMoQblF0onvXfErrtp4V1jHtsQPan7dKaGVD0q1WCXnzMF31A==",
+    "peerDependencies": {
+      "jiti": "*"
+    },
+    "sourceRef": "12cbff4125db3f6446f72fa0c48c46b92b120427"
+  },
+  {
+    "name": "@biomejs/biome",
+    "version": "2.6.6",
+    "repository": "https://github.com/biomejs/biome.git",
+    "ref": "09ee04dfb99b41a06186fee366c0a6b388b13f75",
+    "sourcePaths": [
+      "crates/biome_js_analyze",
+      "crates/biome_html_analyze",
+      "crates/biome_css_analyze"
+    ],
+    "registryIntegrity": "sha512-NCgVJRyrU1+hsW1ILNaRqNAb9fRL4n49bwyef+wjVJQ488/bXbp0BfnNqTTExkiNQT3ugkgYKR1vK8NxsjlNSQ==",
+    "peerDependencies": {},
+    "sourceRef": "09ee04dfb99b41a06186fee366c0a6b388b13f75"
+  },
+  {
+    "name": "oxlint",
+    "version": "1.92.0",
+    "repository": "https://github.com/oxc-project/oxc.git",
+    "ref": "29daf901a1ea6b0a7a56c2b9d488bd2850d0abd4",
+    "sourcePaths": [
+      "crates/oxc_linter"
+    ],
+    "registryIntegrity": "sha512-y9iRiRwVjVFqzKNXZJ9bT/GYRdf+F9Gy+a1Yju2Aq3xqqa4FJYXHI8VrxlpzxKDvkYRohvJX42m/eH+qkQPOFw==",
+    "peerDependencies": {
+      "vite-plus": "*",
+      "oxlint-tsgolint": ">=7.0.2005"
+    },
+    "sourceRef": "oxlint_v1.92.0"
+  },
+  {
+    "name": "typescript-eslint",
+    "version": "8.72.1",
+    "repository": "https://github.com/typescript-eslint/typescript-eslint.git",
+    "ref": "4ad6b7553781fa3c93fc26642d7219d2e6624504",
+    "sourcePaths": [
+      "packages/eslint-plugin",
+      "packages/parser"
+    ],
+    "registryIntegrity": "sha512-3Li9FfPmQp45nxEtFD1ZCrYFI3cYK5kpyNtmm1H7lMagm8u9sy6PTjy3ytwQZs7KNukOyKFHAZ6z6GjYFeaeXw==",
+    "peerDependencies": {
+      "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0",
+      "typescript": ">=4.8.4 <6.1.0"
+    },
+    "sourceRef": "v8.72.1"
+  },
+  {
+    "name": "eslint-plugin-vue",
+    "version": "10.12.0",
+    "repository": "https://github.com/vuejs/eslint-plugin-vue.git",
+    "ref": "f2a0cb56c4778487b6b182fe4be5817f858990e7",
+    "sourcePaths": [],
+    "registryIntegrity": "sha512-YsrHHtMaxjWqmxr/Kv9yXUfakUlbTCWtIBvr9eounzj6ZsGJdz1I4UuTIHkhzKHes793Cwo3PGTcvsoBqNyzCA==",
+    "peerDependencies": {
+      "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0",
+      "vue-eslint-parser": "^10.3.0",
+      "@stylistic/eslint-plugin": "^2.0.0 || ^3.0.0 || ^4.0.0 || ^5.0.0",
+      "@typescript-eslint/parser": "^7.0.0 || ^8.0.0"
+    },
+    "sourceRef": "f2a0cb56c4778487b6b182fe4be5817f858990e7"
+  },
+  {
+    "name": "eslint-plugin-solid",
+    "version": "0.18.1",
+    "repository": "https://github.com/solidjs-community/eslint-plugin-solid.git",
+    "ref": "253c3a9c76950f848efc7dcc8356abaa4a905625",
+    "sourcePaths": [],
+    "registryIntegrity": "sha512-zxGSWGEfaVCujuOT358UVrBWuKEf91RP6bRbEIQaoX2d3VVP6R2+4NchdSajtpwNliw7eAJDjYBviuyPuSwmUQ==",
+    "peerDependencies": {
+      "eslint": "^9.0.0 || ^10.0.0",
+      "typescript": ">=4.8.4"
+    },
+    "sourceRef": "v0.18.1"
+  },
+  {
+    "name": "eslint-plugin-react-hooks",
+    "version": "7.1.1",
+    "repository": "https://github.com/facebook/react.git",
+    "ref": "1ddff43c41147b880c22eb363e07aade5a71c5d9",
+    "sourcePaths": [
+      "packages/eslint-plugin-react-hooks",
+      "compiler/packages/babel-plugin-react-compiler/src/Validation",
+      "compiler/packages/babel-plugin-react-compiler/src/__tests__/fixtures/compiler"
+    ],
+    "registryIntegrity": "sha512-f2I7Gw6JbvCexzIInuSbZpfdQ44D7iqdWX01FKLvrPgqxoE7oMj8clOfto8U6vYiz4yd5oKu39rRSVOe1zRu0g==",
+    "peerDependencies": {
+      "eslint": "^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0-0 || ^9.0.0 || ^10.0.0"
+    },
+    "sourceRef": "1ddff43c41147b880c22eb363e07aade5a71c5d9"
+  },
+  {
+    "name": "eslint-config-preact",
+    "version": "2.0.0",
+    "repository": "https://github.com/preactjs/eslint-config-preact.git",
+    "ref": "ff75ce17f57324022013a046a5264eb6b3a0d291",
+    "sourcePaths": [],
+    "registryIntegrity": "sha512-TFj70lEE7y3R9DQAFJ/clRfVmyaXdwE3q56gA9zm+iTmlpYjtZKtV1jv/jtgdF2LqgvJjlGlGE1rHVwE9yNdkg==",
+    "peerDependencies": {
+      "eslint": "^8.57.1 || ^9.0.0"
+    },
+    "sourceRef": "ff75ce17f57324022013a046a5264eb6b3a0d291",
+    "role": "latest-plugin-compatibility-lane; not primary ESLint baseline"
+  },
+  {
+    "name": "eslint-plugin-taro",
+    "version": "4.3.2",
+    "repository": "https://github.com/NervJS/taro.git",
+    "ref": "be38255a536008698446889927b01e83b39354c1",
+    "sourcePaths": [
+      "packages/eslint-plugin-taro",
+      "packages/eslint-config-taro"
+    ],
+    "registryIntegrity": "sha512-xLFXYK0NcztPSMmH87BECuJ7INLTHO1gQ2H0F2Hp0oLgjqBRjjNQ9x573aLtqoxSPvmVPRdFFzB7qkML7BTBew==",
+    "peerDependencies": {
+      "eslint": "^8",
+      "@babel/eslint-parser": "^7.24.1"
+    },
+    "sourceRef": "v4.3.2",
+    "role": "latest-plugin-compatibility-lane; not primary ESLint baseline"
+  },
+  {
+    "name": "eslint-plugin-wxml",
+    "version": "0.8.0",
+    "repository": "https://github.com/wxmlfile/eslint-plugin-wxml.git",
+    "ref": "e437ea80fa84b3f05f1c5dd93f231b57fbe8f020",
+    "sourcePaths": [],
+    "registryIntegrity": "sha512-T59xWl581EFHQsnYbnddw74Vn71z46exMhjjeHpVWkMBkflhuF35I0EorUSwoZevEqBzPn3gx6Yy67hWaFyFVw==",
+    "peerDependencies": {
+      "eslint": "^7.0.0 || ^8.0.0 || ^9.0.0"
+    },
+    "sourceRef": "e437ea80fa84b3f05f1c5dd93f231b57fbe8f020",
+    "role": "latest-plugin-compatibility-lane; not primary ESLint baseline"
+  },
+  {
+    "name": "@eslint-react/eslint-plugin",
+    "version": "5.28.8",
+    "repository": "https://github.com/Rel1cx/eslint-react.git",
+    "ref": "ac277a80a129feaa477be021742bb4c4c76784d5",
+    "sourcePaths": [
+      "plugins",
+      "packages"
+    ],
+    "role": "primary-react-eslint10"
+  },
+  {
+    "name": "eslint-plugin-react",
+    "version": "7.37.5",
+    "repository": "https://github.com/jsx-eslint/eslint-plugin-react.git",
+    "ref": "2c98b83c451a4297edf1787d9a616e50687e27e8",
+    "sourcePaths": [
+      "lib",
+      "src",
+      "__tests__",
+      "docs"
+    ],
+    "registryIntegrity": "sha512-Qteup0SqU15kdocexFNAJMvCJEfa2xUKNV4CC1xsVMrIIqEy3SQ/rqyxCWNzfrd3/ldy6HMlD2e0JDVpDg2qIA==",
+    "peerDependencies": {
+      "eslint": "^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9.7"
+    },
+    "sourceRef": "2c98b83c451a4297edf1787d9a616e50687e27e8",
+    "role": "source/compatibility audit: latest peer range excludes ESLint 10"
+  },
+  {
+    "name": "eslint-plugin-jsx-a11y",
+    "version": "6.10.2",
+    "repository": "https://github.com/jsx-eslint/eslint-plugin-jsx-a11y.git",
+    "ref": "7f3d698f40d697471555e1dae74bfc7ee94d0b86",
+    "sourcePaths": [
+      "lib",
+      "src",
+      "__tests__",
+      "docs"
+    ],
+    "registryIntegrity": "sha512-scB3nz4WmG75pV8+3eRUQOHZlNSUhFNq37xnpgRkCCELU3XMvXAxLk1eqWWyE22Ki4Q01Fnsw9BA3cJHDPgn2Q==",
+    "peerDependencies": {
+      "eslint": "^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9"
+    },
+    "sourceRef": "7f3d698f40d697471555e1dae74bfc7ee94d0b86",
+    "role": "source/compatibility audit: latest peer range excludes ESLint 10"
+  },
+  {
+    "name": "eslint-plugin-unicorn",
+    "version": "79.0.0",
+    "repository": "https://github.com/sindresorhus/eslint-plugin-unicorn.git",
+    "ref": "d078ad9e080d7eba07a1aab65c5faa6461a2eed7",
+    "sourcePaths": [
+      "rules",
+      "test"
+    ],
+    "registryIntegrity": "sha512-k7MWrjoVTVCnjKpgaxBuScPNSPomLvDpsd9uADpWrIFzrnwiec27eWhGrmmyuTj1bC3xVNYP4QfG3MEzEw6ifg==",
+    "peerDependencies": {
+      "eslint": ">=10.4",
+      "typescript": "*"
+    },
+    "sourceRef": "d078ad9e080d7eba07a1aab65c5faa6461a2eed7"
+  },
+  {
+    "name": "stylelint",
+    "version": "18.0.0",
+    "repository": "https://github.com/stylelint/stylelint.git",
+    "ref": "7c49e1828311b9d413826cb47703ef1c6ccae4ef",
+    "sourceRef": "7c49e1828311b9d413826cb47703ef1c6ccae4ef",
+    "sourcePaths": [
+      "lib",
+      "types",
+      "docs"
+    ],
+    "registryIntegrity": "sha512-kI10GsHXQvsH/AcklVZdQgwDuxtHi+A+h1Ujzd7h9LDf3e5jQiLQkWFlPtpynX3E6oVWHG1wo9v6dL0Mr+nnSA==",
+    "peerDependencies": {},
+    "role": "CSS coverage audit; CSS/WXSS are currently outside Sentori web lint"
+  }
+]

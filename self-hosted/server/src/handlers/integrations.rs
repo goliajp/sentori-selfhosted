@@ -21,7 +21,7 @@ fn error(status: StatusCode, code: &str) -> Error {
     (status, Json(json!({"error":code})))
 }
 fn superadmin_only(ctx: &SessionContext) -> Result<(), Error> {
-    if ctx.role.is_superadmin() {
+    if ctx.role.is_instance_admin() {
         Ok(())
     } else {
         Err(error(StatusCode::FORBIDDEN, "owner_required"))

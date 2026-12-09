@@ -3,6 +3,7 @@
 pub mod dump;
 pub mod export;
 pub mod import;
+pub mod mfa;
 pub mod reset;
 pub mod restore;
 pub mod status;

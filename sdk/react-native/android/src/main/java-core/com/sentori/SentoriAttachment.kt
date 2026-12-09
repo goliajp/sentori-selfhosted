@@ -78,9 +78,10 @@ internal object SentoriAttachment {
         base64: String,
         mediaType: String,
         source: String = "android",
+        destination: SentoriConfig? = SentoriConfig.current,
         completion: ((Boolean) -> Unit)? = null,
     ) {
-        val config = SentoriConfig.current
+        val config = destination
         if (config == null || kind !in KNOWN || source !in KNOWN_SOURCES) {
             completion?.invoke(false)
             return

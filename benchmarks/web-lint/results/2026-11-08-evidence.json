@@ -1,0 +1,179 @@
+{
+  "quality": {
+    "archive": "quality-evidence-2026-11-08.tgz",
+    "bytes": 546759,
+    "sha256": "06ecb3c534de1d7c9bf47434e9576a949d5f0b81402b8d3721a8e00f780db672",
+    "files": [
+      {
+        "path": "output/web-lint-comparison/report-final/human-biome-strong.json",
+        "sha256": "d6ffe090e848bd59dab14a2af34cfcc737d961b00ae3dd0a6cfe6ff3beca1ebc"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/human-eslint-strong.json",
+        "sha256": "bd8ea67f87842c3aa88615219724bcd16a9b853068c6a1ddbb410c714360e972"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/human-oxlint-strong.json",
+        "sha256": "4d61bacd76c58155d0cca6b318e58fb79b017c2689092564cd0a96460d15afca"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/human-sentori-strong.json",
+        "sha256": "c604ccd8c537c5d4cfd4253807e403bc199b579d9d2682884cd5f8dd373ca9da"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/summary.json",
+        "sha256": "dff4c3cad5a3e8c816f2948f0f31651e47daa760bd47b95d92586e13ee9aa621"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/upstream-core-biome-matched.json",
+        "sha256": "cd7e186961f1c771c6d1a4af38f905a7eac2f0e17b46b2a70cdc0e0411caf719"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/upstream-core-biome-strong.json",
+        "sha256": "63eaae56588df3113e374d3d651b9b8e32c8072948bb6df868b230fee01254b7"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/upstream-core-eslint-matched.json",
+        "sha256": "8601ef2f2956e0673d251441e233521c671d4bf6695ec41b29f75c2397be4b3b"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/upstream-core-eslint-strong.json",
+        "sha256": "0196aca3be728ac8136e7f77c127727be704e0931d1edbfba7cf9817e5fb7200"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/upstream-core-oxlint-matched.json",
+        "sha256": "bf10e192e5bb056da0ebf891a996e1c1a97c010062c48f281d1f3132a23d2b1d"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/upstream-core-oxlint-strong.json",
+        "sha256": "53db077041ee8f254abbfd8be95828ffbdb3c983f4f94a49185e7db08dce26cf"
+      },
+      {
+        "path": "output/web-lint-comparison/report-final/upstream-core-sentori-matched.json",
+        "sha256": "fbd91020007eba514e644fa44fc4086a9bdb45e957c9750a48234999c5408715"
+      },
+      {
+        "path": "output/web-lint-comparison/report-framework/summary.json",
+        "sha256": "d997fda3f3687d1c69a9c4e8b6f26122e361d2746f67105b717684e3845025f0"
+      },
+      {
+        "path": "output/web-lint-comparison/report-framework/upstream-framework-eslint-matched.json",
+        "sha256": "7bbdcdd2c3993af540f90ddce1267a2240ed626803cf9574d5bb509319048161"
+      },
+      {
+        "path": "output/web-lint-comparison/report-framework/upstream-framework-eslint-strong.json",
+        "sha256": "68c423fcbf141629c09131b6b4c3b37960a4368ac630d2000e918b631067909e"
+      },
+      {
+        "path": "output/web-lint-comparison/report-framework/upstream-framework-sentori-matched.json",
+        "sha256": "762c856fd5afbe11928bff57ba42d236457cb8639db7c1ad647f381abf14c0f2"
+      },
+      {
+        "path": "output/web-lint-comparison/react-compiler/cases.json",
+        "sha256": "78febdd1e3521c9862c54c5062cb3587a7e0773513de9d39e0309edba935d6a5"
+      },
+      {
+        "path": "output/web-lint-comparison/react-compiler/parity.json",
+        "sha256": "91125f7220b067513aaf62cf339ff7313dfad2a1ea630d753763000b2dfeba60"
+      },
+      {
+        "path": "output/web-lint-comparison/real-project-audit/current.json",
+        "sha256": "1f0ec32463544968d3c176529b8a6ca733d17525cfd28b32118ee39b43e86031"
+      },
+      {
+        "path": "output/web-lint-comparison/real-project-audit/js-compiler-reference.json",
+        "sha256": "1f0ec32463544968d3c176529b8a6ca733d17525cfd28b32118ee39b43e86031"
+      },
+      {
+        "path": "output/web-lint-comparison/real-project-audit/released.json",
+        "sha256": "0a9d98cd9f8b4490590d1c25a6c47155df44b218bfeef27a9a1025d55467ddf4"
+      },
+      {
+        "path": "output/web-lint-comparison/real-project-audit/summary.json",
+        "sha256": "2d61b962ed091d29bfb4b08fc1daa18ea0e23fe191bba67a1fe4b1ff8bfd5883"
+      },
+      {
+        "path": "output/web-lint-comparison/real-project-audit/typed.json",
+        "sha256": "d43ccbb67e1b36a7f82946608f243db65b81c50aed59b560367d8034728ce3d1"
+      },
+      {
+        "path": "output/web-lint-comparison/core-cases.json",
+        "sha256": "dd9fbdc9157aa13f24899631f49bc1a80ea92c88dcb66cb7df6ffd5eb2f00f3d"
+      },
+      {
+        "path": "output/web-lint-comparison/core-cases.json.excluded.json",
+        "sha256": "1fdef50a25c9bc48b6a630e8060f66ecf24fece72d0c03a70ebc725667bd38cb"
+      },
+      {
+        "path": "output/web-lint-comparison/framework-cases.json",
+        "sha256": "89ea2412261af5ee1fb5bb137aae15ced8bf36a65f620998386e052c7bd67403"
+      },
+      {
+        "path": "output/web-lint-comparison/framework-cases.json.excluded.json",
+        "sha256": "17a680d8905d300587101dc7fe2506b0d5ab262882292a0eeb182e0a10d7f787"
+      },
+      {
+        "path": "output/web-lint-comparison/coverage-inventory.json",
+        "sha256": "7696bbd6332c866e3aaa1fb9e310ab255094b39f02ce250cc5c25edd172c0c1b"
+      },
+      {
+        "path": "output/web-lint-comparison/stable-latest.json",
+        "sha256": "697b50911036195216cd05a7ab74d15c559b23f06d27b028c8faeb4bf8bb717a"
+      },
+      {
+        "path": "output/web-lint-comparison/typescript-latest.json",
+        "sha256": "ec5549bfba6d1aad8ded3a312aa4d8850a4b5b6ba61f4d38e93da54e8775f18a"
+      }
+    ]
+  },
+  "performance": {
+    "reports": [
+      {
+        "path": "output/web-lint-comparison/final-plain-eslint.json",
+        "sha256": "f6ced223a6d114f543918fe058ec57467bf0c8d7fd5a94afe712509a8a3ddc62",
+        "bytes": 10329
+      },
+      {
+        "path": "output/web-lint-comparison/final-plain.json",
+        "sha256": "9c544a6cd01d632f53209c213a688c42268241c063fc87e32d94471ce6e13548",
+        "bytes": 43858
+      },
+      {
+        "path": "output/web-lint-comparison/final-preact.json",
+        "sha256": "f07830a9a38ff88f32b54facc7cb08700990e79b9a75334d0eab4258751461fe",
+        "bytes": 31916
+      },
+      {
+        "path": "output/web-lint-comparison/final-react.json",
+        "sha256": "fb98c747df307db9950155331564f8af74a09c33edc2642b5feeda9d809dcb44",
+        "bytes": 37736
+      },
+      {
+        "path": "output/web-lint-comparison/final-real-ox.json",
+        "sha256": "b7b173977d7c52e29913007941966ea940a1dd6b72512d1b70c9c85ed23b8103",
+        "bytes": 6496
+      },
+      {
+        "path": "output/web-lint-comparison/final-solid.json",
+        "sha256": "827c84965c51aa60f6ff487e87b8f12a6afa45413b050af64ea4dd8b385885e7",
+        "bytes": 31932
+      },
+      {
+        "path": "output/web-lint-comparison/final-vue.json",
+        "sha256": "cdac552b9b96ddaa7736351fdb8cb12510252b13e53b5af3911dcf7619d1921f",
+        "bytes": 29205
+      },
+      {
+        "path": "output/web-lint-comparison/cli-end-to-end.json",
+        "sha256": "e7255909393bcb54065e30fcf2d7a1eda6d6ce03bbf7ec1b039e231bbbc341be",
+        "bytes": 2389
+      }
+    ],
+    "rawStreamsRetainedAt": "firefly:/root/work/sentori-lint-compare/output/web-lint-comparison/streams/<report-stem>/",
+    "notes": [
+      "Each final report identifies its independent raw stdout/stderr paths and frozen input/code/lock hashes.",
+      "Summaries and complete sampled measurements are committed in 2026-11-08.json.",
+      "No performance raw-stream archive was created; those streams remain on the runner."
+    ]
+  }
+}

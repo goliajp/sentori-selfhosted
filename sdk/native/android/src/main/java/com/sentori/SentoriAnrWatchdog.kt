@@ -201,6 +201,8 @@ object SentoriAnrWatchdog {
             put("platform", "android")
             put("release", release)
             put("environment", environment)
+            put("_sentoriIngestRoute", cfg["_sentoriIngestRoute"])
+            cfg["group"]?.let { put("context", JSONObject().put("group", it)) }
             put("device", device)
             put("app", app)
             put("user", JSONObject.NULL)

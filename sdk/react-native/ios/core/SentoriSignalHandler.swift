@@ -374,14 +374,16 @@ enum SentoriSignalHandler {
             .flatMap { try? JSONDecoder().decode([LoadedImage].self, from: $0) } ?? []
 
         let saved = (try? Data(contentsOf: own.appendingPathComponent("config.json")))
-            .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? config
-        let event = crashEvent(
+            .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? config.filter { $0.key != "_sentoriIngestRoute" && $0.key != "group" }
+        var event = crashEvent(
             signal: record.signal,
             addresses: record.addresses,
             images: images,
             release: saved["release"] ?? "",
             environment: saved["environment"] ?? ""
         )
+        event["_sentoriIngestRoute"] = saved["_sentoriIngestRoute"]
+        event["group"] = saved["group"]
         let out = pendingDirectory.appendingPathComponent("\(UUID().uuidString.lowercased()).json")
         if let json = try? JSONSerialization.data(withJSONObject: event, options: []) {
             try? json.write(to: out)

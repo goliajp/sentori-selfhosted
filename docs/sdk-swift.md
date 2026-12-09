@@ -5,7 +5,7 @@ Error, warning and push capture for iOS apps, with no React Native.
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/goliajp/sentori-swift", from: "2.2.0")
+    .package(url: "https://github.com/goliajp/sentori-swift", from: "2.3.0")
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -386,3 +386,16 @@ After switching servers, call `Sentori.setEnvironment("staging")` or
 `Sentori.setEnvironment("production")`. Subsequent events and crash reports
 carry the new environment. Already captured events keep their original value.
 The server groups each environment separately within a project and platform.
+
+## Multiple ingest destinations (development candidate)
+
+Supply the current configuration and every destination that can have pending work at startup. Each value is a `SentoriConfig` with its own ingest URL, token, release and environment. `previousFixed` is the endpoint and token used by the installed single-destination SDK before the upgrade, even when the selected environment has already changed.
+
+```swift
+Sentori.start(active, destinations: [production, staging, other], legacyDestination: previousFixed)
+let switched = Sentori.configureIngest(staging)
+```
+
+Check the Boolean result before treating a switch as active. An unregistered destination or a call before routed startup returns false. On success, subsequent captures use the selected configuration. Already queued events, recovered crash reports and their attachments use their original URL and token. Keep old configurations in the startup list while they may still have pending reports. The SDK stores a destination fingerprint with each record and obtains credentials from the host on launch. If a matching credential is unavailable, the record waits for a later launch within the queue retention limit.
+
+Pass the server group in each immutable configuration, for example `group: "p"`. One call to `configureIngest` switches the URL, token, environment and group together. Events expose the captured group as `payload.context.group`. Other context keys remain available through `Sentori.context`. With a destination catalog, a configuration with no group omits that key, even if an earlier context patch set it. Recovery preserves missing groups in older records.

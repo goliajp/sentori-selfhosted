@@ -22,68 +22,81 @@ import org.json.JSONObject
  * identical whichever SDK sent it — the dashboard cannot tell and
  * should not have to.
  *
- * Attachments captured before death are carried in the file and are
- * **not** uploaded yet: that needs the attachment endpoint this
- * package does not speak. They are left in place rather than silently
- * dropped, and the event ships without them — a crash report with no
- * screenshot beats no crash report.
+ * Keep routed crash files until the event and its remaining attachments are accepted.
  */
 internal object SentoriPendingCrash {
 
     /** Drain, convert, enqueue. Called once by [Sentori.start]. */
     fun ship() {
-        val files = SentoriCrashHandler.consumePending()
+        val files = SentoriCrashHandler.pendingDir()?.listFiles { f -> f.extension == "json" }.orEmpty()
         if (files.isEmpty()) return
-
-        for (text in files) {
-            val raw =
-                try {
-                    JSONObject(text)
-                } catch (_: Throwable) {
-                    // One corrupt file must not cost the others.
-                    continue
-                }
-            // The screenshot and view tree the handler captured as the
-            // app died. They travel in the file and never on the wire —
-            // the server takes them separately, keyed on an event it
-            // must already have.
-            val blobs = raw.optJSONArray("_pendingAttachments")
-            raw.remove("_pendingAttachments")
-            val wire = toWire(raw)
-            val id = wire["id"] as? String
-
-            // Registered before this event is queued, and keyed on its
-            // id. Two races close here, and one of them was real: the
-            // first version registered after `flush`, which hands the
-            // send to a worker and returns — so on a fast network the
-            // batch was accepted before the block existed and the
-            // attachments never uploaded at all. Registering before the
-            // loop's flush is not enough either, since `enqueue` sends
-            // of its own accord once ten events are queued, and a run
-            // with ten crash files would flush mid-loop.
-            if (blobs != null && blobs.length() > 0 && id != null) {
-                SentoriTransport.afterDelivery(setOf(id)) {
-                    for (i in 0 until blobs.length()) {
-                        val blob = blobs.optJSONObject(i) ?: continue
-                        val kind = blob.optString("kind", "")
-                        val base64 = blob.optString("base64", "")
-                        if (kind.isEmpty() || base64.isEmpty()) continue
-                        SentoriAttachment.upload(
-                            eventId = id,
-                            kind = kind,
-                            base64 = base64,
-                            mediaType =
-                                blob.optString("mediaType", "").ifEmpty {
-                                    "application/octet-stream"
-                                },
-                            source = blob.optString("source", "").ifEmpty { "android" },
-                        )
-                    }
-                }
-            }
-            SentoriTransport.enqueue(wire)
+        for (file in files) {
+            val raw = runCatching { JSONObject(file.readText()) }.getOrNull() ?: continue
+            val destination = SentoriConfig.destination(raw.opt(SentoriConfig.ROUTE_KEY) as? String) ?: continue
+            val durable = SentoriConfig.hasDestinationCatalog || raw.has("_sentoriEventAccepted")
+            enqueue(raw, destination, if (durable) file else null)
+            if (!durable) file.delete()
         }
         SentoriTransport.flush()
+    }
+
+    private fun enqueue(raw: JSONObject, destination: SentoriConfig, file: java.io.File?) {
+        val wire = toWire(raw).toMutableMap()
+        wire[SentoriConfig.ROUTE_KEY] = destination.routeId
+        val attachments = raw.optJSONArray("_pendingAttachments") ?: JSONArray()
+        val blobs = (0 until attachments.length()).mapNotNull { attachments.optJSONObject(it) }
+            .filter { it.optString("kind") in SentoriAttachment.KNOWN && it.has("base64") }
+        val id = wire["id"] as String
+        if (file != null) wire["_sentoriCrashFile"] = true
+        val upload = {
+            for (blob in blobs) {
+                val kind = blob.getString("kind")
+                SentoriAttachment.upload(
+                    eventId = id, kind = kind, base64 = blob.getString("base64"),
+                    mediaType = blob.optString("mediaType", "application/octet-stream"),
+                    source = blob.optString("source", "android"), destination = destination,
+                ) { ok ->
+                    if (ok && file != null) SentoriTransport.background { acknowledge(kind, file) }
+                }
+            }
+        }
+        if (raw.optBoolean("_sentoriEventAccepted")) {
+            upload()
+            return
+        }
+        if (file != null || blobs.isNotEmpty()) {
+            SentoriTransport.afterDelivery(setOf(id)) {
+                if (file != null) {
+                    if (blobs.isEmpty()) {
+                        file.delete()
+                        return@afterDelivery
+                    }
+                    raw.put("_sentoriEventAccepted", true).put(SentoriConfig.ROUTE_KEY, destination.routeId)
+                    save(raw, file)
+                }
+                upload()
+            }
+        }
+        SentoriTransport.enqueue(wire)
+    }
+
+    private fun save(raw: JSONObject, file: java.io.File) {
+        runCatching {
+            val staging = java.io.File(file.parentFile, file.name + ".tmp")
+            staging.writeText(raw.toString())
+            check(staging.renameTo(file))
+        }
+    }
+
+    private fun acknowledge(kind: String, file: java.io.File) {
+        val raw = JSONObject(file.readText())
+        val blobs = raw.getJSONArray("_pendingAttachments")
+        val remaining = JSONArray()
+        for (i in 0 until blobs.length()) {
+            val blob = blobs.getJSONObject(i)
+            if (blob.optString("kind") != kind) remaining.put(blob)
+        }
+        if (remaining.length() == 0) file.delete() else save(raw.put("_pendingAttachments", remaining), file)
     }
 
     /**
@@ -125,6 +138,7 @@ internal object SentoriPendingCrash {
                             rawError.optString("type", "").ifEmpty { "NativeCrash" },
                         "message" to rawError.optString("message", ""),
                         "stack" to frames,
+                        "cause" to rawError.optJSONObject("cause")?.toMap(),
                     ),
                 // Tells the dashboard this arrived from the grave
                 // rather than from a caught error — the difference
@@ -152,14 +166,4 @@ internal object SentoriPendingCrash {
         )
     }
 
-    private fun JSONObject.toMap(): Map<String, Any?> =
-        keys().asSequence().associateWith { k -> jsonValue(get(k)) }
-
-    private fun jsonValue(value: Any?): Any? =
-        when (value) {
-            is JSONObject -> value.toMap()
-            is JSONArray -> (0 until value.length()).map { jsonValue(value.get(it)) }
-            JSONObject.NULL -> null
-            else -> value
-        }
 }

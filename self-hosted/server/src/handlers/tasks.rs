@@ -53,7 +53,7 @@ pub async fn list(
         .await
         .map_err(database_error)?;
     let total: i64 = row.get("total");
-    let members:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',u.id,'name',COALESCE(u.display_name,u.email)) FROM users u WHERE u.role='superadmin' OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.project_id=$1 AND a.user_id=u.id) ORDER BY u.id").bind(project).fetch_all(&state.pool).await.map_err(database_error)?;
+    let members:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',u.id,'name',COALESCE(u.display_name,u.email)) FROM users u WHERE u.disabled_at IS NULL AND (u.role IN ('superadmin','support') OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.project_id=$1 AND a.user_id=u.id)) ORDER BY u.id").bind(project).fetch_all(&state.pool).await.map_err(database_error)?;
 
     Ok(Json(
         json!({"tasks":row.get::<Value,_>("tasks"),"members":members,"total":total,"summary":row.get::<Value,_>("summary"),"nextOffset":(offset+limit<total).then_some(offset+limit)}),
@@ -195,7 +195,7 @@ async fn member(
     user: Option<Uuid>,
 ) -> Result<(), Error> {
     if let Some(user) = user {
-        let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND (u.role='superadmin' OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.user_id=u.id AND a.project_id=$2)))").bind(user).bind(project).fetch_one(&mut **tx).await.map_err(database_error)?;
+        let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.disabled_at IS NULL AND (u.role IN ('superadmin','support') OR EXISTS(SELECT 1 FROM project_assignments a WHERE a.user_id=u.id AND a.project_id=$2)))").bind(user).bind(project).fetch_one(&mut **tx).await.map_err(database_error)?;
         if !valid {
             return Err(error(StatusCode::BAD_REQUEST, "invalid_member"));
         }

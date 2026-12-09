@@ -61,7 +61,12 @@ object SentoriExitInfo {
                 (it.substringBefore('/').toLongOrNull() ?: Long.MAX_VALUE) <= timestamp
         }.maxOrNull() ?: return emptyMap()
         val json = org.json.JSONObject(prefs.getString(key, null) ?: return emptyMap())
-        return mapOf("release" to json.getString("release"), "environment" to json.getString("environment"))
+        return buildMap {
+            put("release", json.getString("release"))
+            put("environment", json.getString("environment"))
+            if (json.has("group")) put("group", json.getString("group"))
+            if (json.has(SentoriConfig.ROUTE_KEY)) put(SentoriConfig.ROUTE_KEY, json.getString(SentoriConfig.ROUTE_KEY))
+        }
     }
 
     /**
@@ -96,13 +101,26 @@ object SentoriExitInfo {
             for (record in records) {
                 if (record.timestamp > newest) newest = record.timestamp
                 if (!isNew(record.timestamp, record.reason, seenAt)) continue
+                val evidence = readTrace(record)
+                val metadata = metadataAtExit(context, record.processName, record.pid, record.timestamp)
                 SentoriTransport.enqueue(
                     wireEvent(
                         occurredAtMillis = record.timestamp,
                         reason = record.reason,
-                        description = record.description,
-                        trace = readTrace(record),
-                    ) + metadataAtExit(context, record.processName, record.pid, record.timestamp)
+                        description = evidence.title ?: record.description,
+                        trace = evidence.frames,
+                        group = metadata["group"],
+                        exitDetails = buildMap {
+                            put("processName", record.processName)
+                            put("pid", record.pid)
+                            put("importance", record.importance)
+                            put("status", record.status)
+                            put("pssKiB", record.pss)
+                            put("rssKiB", record.rss)
+                            putAll(evidence.details)
+                            evidence.missing?.let { put("missingStackReason", it) }
+                        },
+                    ) + mapOf(SentoriConfig.ROUTE_KEY to SentoriConfig.destination(null)?.routeId) + (metadata - "group")
                 )
             }
             if (newest > seenAt) prefs.edit().putLong(SEEN_KEY, newest).apply()
@@ -121,11 +139,22 @@ object SentoriExitInfo {
      * are five kinds and no sixth — an ANR is an error the app could
      * not report itself, and what it was is in the type.
      */
+    @JvmOverloads
     fun wireEvent(
         occurredAtMillis: Long,
         reason: Int,
         description: String?,
         trace: List<Map<String, Any?>>,
+        exitDetails: Map<String, Any?> = emptyMap(),
+    ): Map<String, Any?> = wireEvent(occurredAtMillis, reason, description, trace, exitDetails, null)
+
+    private fun wireEvent(
+        occurredAtMillis: Long,
+        reason: Int,
+        description: String?,
+        trace: List<Map<String, Any?>>,
+        exitDetails: Map<String, Any?>,
+        group: String?,
     ): Map<String, Any?> {
         val config = SentoriConfig.current
         val payload =
@@ -141,8 +170,10 @@ object SentoriExitInfo {
                 "nativeCrash" to true,
                 // Where the number came from, so a disagreement with
                 // Play Console is answerable rather than argued about.
-                "exitInfo" to mapOf("source" to "ApplicationExitInfo", "reason" to reason),
+                "exitInfo" to (exitDetails + mapOf("source" to "ApplicationExitInfo", "reason" to reason)),
+                "device" to SentoriDevice.snapshot(),
             )
+        group?.let { payload["context"] = mapOf("group" to it) }
         return mapOf(
             "id" to Sentori.newEventId(),
             "kind" to "error",
@@ -168,12 +199,31 @@ object SentoriExitInfo {
             "ProcessSignalled"
         }
 
-    private fun readTrace(record: ApplicationExitInfo): List<Map<String, Any?>> =
-        try {
-            record.traceInputStream?.use { parseTrace(it) } ?: emptyList()
-        } catch (_: Throwable) {
-            emptyList()
+    private fun readTrace(record: ApplicationExitInfo): SentoriTombstone.Trace =
+        traceFor(record.reason, Build.VERSION.SDK_INT) { record.traceInputStream }
+
+    internal fun traceFor(reason: Int, sdk: Int, open: () -> InputStream?): SentoriTombstone.Trace {
+        val native = reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+        // A trace returned for another exit reason may be from an earlier recovered ANR.
+        if (!native && reason != ApplicationExitInfo.REASON_ANR) {
+            return SentoriTombstone.Trace(missing = "no_exit_stack_for_reason")
         }
+        if (native && sdk < 31) return SentoriTombstone.Trace(missing = "requires_api_31")
+        return try {
+            open()?.use {
+                if (native) SentoriTombstone.parse(it) else {
+                    val frames = parseTrace(it)
+                    SentoriTombstone.Trace(frames, missing = if (frames.isEmpty()) "no_main_thread_frames" else null)
+                }
+            } ?: SentoriTombstone.Trace(missing = "trace_unavailable")
+        } catch (_: java.io.IOException) {
+            SentoriTombstone.Trace(missing = "trace_read_failed")
+        } catch (_: SecurityException) {
+            SentoriTombstone.Trace(missing = "trace_access_denied")
+        } catch (_: RuntimeException) {
+            SentoriTombstone.Trace(missing = "trace_parse_failed")
+        }
+    }
 
     /**
      * The system's ANR trace, cut down to the main thread's frames.

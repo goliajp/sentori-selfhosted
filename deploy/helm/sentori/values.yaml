@@ -1,0 +1,64 @@
+image:
+  repository: ghcr.io/goliajp/sentori/sentori-server
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+preset: pilot
+secrets:
+  existingSecret: sentori-runtime
+env: {}
+# Optional account for the vendor's support staff. Only the address is
+# configured; its holder sets a password through a one-time link.
+supportAccount:
+  email: ""
+# Outgoing mail for password links. The password is read from the
+# SENTORI_SMTP_PASS key of secrets.existingSecret.
+smtp:
+  host: ""
+  port: 587
+  user: ""
+  from: ""
+  tls: starttls
+storage:
+  size: 10Gi
+  storageClassName: null
+resources: {}
+startupProbe:
+  failureThreshold: 90
+ingress:
+  public: {enabled: false, className: "", host: "", tls: [], annotations: {}}
+  console: {enabled: false, className: "", host: "", tls: [], annotations: {}}
+gateway:
+  public: {enabled: false, parentRefs: [], hostnames: []}
+  console: {enabled: false, parentRefs: [], hostnames: []}
+networkPolicy:
+  enabled: false
+  ingressControllerNamespace: ""
+  monitoringNamespace: ""
+  egress:
+    dnsTo: [{namespaceSelector: {}}]
+    databaseTo: []
+    databasePort: 5432
+    smtpTo: []
+    smtpPort: 587
+    httpsTo: []
+    extra: []
+metrics:
+  enabled: false
+  serviceMonitor: {enabled: false, interval: 30s}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile: {type: RuntimeDefault}
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities: {drop: ["ALL"]}
+bootstrap: {enabled: false, content: "", existingConfigMap: ""}
+upgradeBackup: {enabled: false}

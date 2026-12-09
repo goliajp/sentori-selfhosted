@@ -47,7 +47,8 @@ pub struct SystemInfo {
 }
 
 fn describe(role: Role, backup_configured: bool, transfer_configured: bool) -> SystemInfo {
-    let owner = role.is_superadmin();
+    let instance_admin = role.is_instance_admin();
+    let owner = role.is_owner();
     let mut capabilities = BTreeMap::new();
     for key in [
         "projects.read",
@@ -62,13 +63,13 @@ fn describe(role: Role, backup_configured: bool, transfer_configured: bool) -> S
     }
     for key in [
         "projects.manage",
-        "members.manage",
         "audit",
         "instance.configure",
         "instance.healthcheck",
     ] {
-        capabilities.insert(key, capability(true, true, owner));
+        capabilities.insert(key, capability(true, true, instance_admin));
     }
+    capabilities.insert("members.manage", capability(true, true, owner));
     capabilities.insert("instance.read", capability(true, true, true));
     capabilities.insert("tasks", capability(true, true, true));
     capabilities.insert("inbox", capability(true, true, true));
@@ -76,12 +77,12 @@ fn describe(role: Role, backup_configured: bool, transfer_configured: bool) -> S
     capabilities.insert("integrations", capability(true, true, true));
     capabilities.insert(
         "instance.backup",
-        capability(true, backup_configured, owner),
+        capability(true, backup_configured, instance_admin),
     );
     capabilities.insert("instance.reset", capability(true, backup_configured, owner));
     capabilities.insert(
         "cloud.migrate",
-        capability(true, transfer_configured, owner),
+        capability(true, transfer_configured, instance_admin),
     );
     // Names are stable so a newer UI can explain an unavailable capability
     // without assuming that a design preview proves backend support.
@@ -137,7 +138,7 @@ pub async fn get(
         }
         info.capabilities.insert(
             "members.assign",
-            capability(true, true, ctx.role.is_superadmin()),
+            capability(true, true, ctx.role.is_instance_admin()),
         );
     }
     Json(info)
@@ -166,6 +167,15 @@ mod tests {
             Some("owner_required")
         );
         assert!(describe(Role::Superadmin, true, true).capabilities["instance.configure"].allowed);
+    }
+
+    #[test]
+    fn support_operates_the_instance_but_not_its_users() {
+        let support = describe(Role::Support, true, true);
+        assert!(support.capabilities["instance.configure"].allowed);
+        assert!(support.capabilities["instance.backup"].allowed);
+        assert!(!support.capabilities["members.manage"].allowed);
+        assert!(!support.capabilities["instance.reset"].allowed);
     }
 
     #[test]

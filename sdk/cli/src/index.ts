@@ -49,6 +49,9 @@ Legacy kind-presence gate (use verify for exact planned files):
       catches the case a local "we ran the upload" ledger cannot:
       the upload step that stopped being called at all.
 
+Local Swift and Kotlin quality gate (fails on regressions or tool errors):
+  sentori lint [paths...] --help
+
 Regression tripwires (design: probes):
   sentori probes sync --release <r> --token <t> [--dir .]
       Statically scans source for sentori.probe('REF') call sites and
@@ -724,6 +727,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(HELP)
     return 0
   }
+  if (argv[0] === 'lint') return (await import('./lint/index.js')).cmdLint(argv.slice(1))
   const [a, b, ...rest] = argv
   if (a === 'web') return runWeb(argv.slice(1))
   if (a === 'project' && b === 'show') return cmdProjectApps(rest, false)
@@ -932,9 +936,9 @@ async function cmdPushCredsDelete(argv: string[]): Promise<number> {
 
 
 main(process.argv.slice(2)).then(
-  (code) => process.exit(code),
+  (code) => { process.exitCode = code },
   (e: unknown) => {
     console.error(`fatal: ${(e as Error).message}`)
-    process.exit(1)
+    process.exitCode = 1
   },
 )

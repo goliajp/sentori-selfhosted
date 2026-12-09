@@ -21,11 +21,8 @@ type LegacyNativeEvent = {
   device?: Record<string, unknown>;
   app?: Record<string, unknown>;
   context?: Record<string, unknown>;
-  error?: {
-    type?: string;
-    message?: string;
-    stack?: Array<Record<string, unknown>>;
-  };
+  tags?: { source?: string };
+  error?: LegacyError;
   _pendingAttachments?: Array<{
     kind?: string;
     base64?: string;
@@ -34,19 +31,34 @@ type LegacyNativeEvent = {
   }>;
 };
 
+type LegacyError = {
+  type?: string;
+  message?: string;
+  stack?: Array<Record<string, unknown>>;
+  cause?: LegacyError | null;
+};
+
+const nativeError = (raw?: LegacyError, depth = 0): SentoriError => ({
+  type: raw?.type ?? 'NativeCrash',
+  message: raw?.message ?? '',
+  stack: (raw?.stack ?? []).map((f) => ({
+    file: typeof f.file === 'string' ? f.file : undefined,
+    function: typeof f.function === 'string' ? f.function : undefined,
+    line: typeof f.line === 'number' ? f.line : undefined,
+    inApp: typeof f.inApp === 'boolean' ? f.inApp : undefined,
+    addr: f.addr,
+    imageBase: f.imageBase,
+    imageUuid: typeof f.imageUuid === 'string' ? f.imageUuid : undefined,
+  })),
+  cause: raw?.cause && depth < 8 ? nativeError(raw.cause, depth + 1) : null,
+});
+
 const toWire = (raw: LegacyNativeEvent): WireEvent => {
   const platform = raw.platform === 'android' ? 'android' : 'ios';
-  const error: SentoriError = {
-    type: raw.error?.type ?? 'NativeCrash',
-    message: raw.error?.message ?? '',
-    stack: (raw.error?.stack ?? []).map((f) => ({
-      file: typeof f.file === 'string' ? f.file : undefined,
-      function: typeof f.function === 'string' ? f.function : undefined,
-      line: typeof f.line === 'number' ? f.line : undefined,
-      inApp: typeof f.inApp === 'boolean' ? f.inApp : undefined,
-    })),
-    cause: null,
-  };
+  const error = nativeError(raw.error);
+  const stackSource = raw.tags?.source;
+  const missingMainThread = stackSource === 'sentori.hangWatchdog.no-sampler';
+  if (missingMainThread) error.stack = [];
   return {
     id: raw.id ?? uuidV7(),
     kind: 'error',
@@ -59,6 +71,8 @@ const toWire = (raw: LegacyNativeEvent): WireEvent => {
       device: raw.device as WireEvent['payload']['device'],
       app: raw.app as WireEvent['payload']['app'],
       ...(raw.context ? { context: raw.context } : {}),
+      ...(stackSource ? { stackSource } : {}),
+      ...(missingMainThread ? { missingStackReason: 'main_thread_sample_unavailable' } : {}),
       nativeCrash: true,
     },
   };

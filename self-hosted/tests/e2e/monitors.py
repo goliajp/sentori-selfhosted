@@ -67,6 +67,8 @@ def run(*, base, owner, sql, password, client, request, restart, login, runtime)
         return monitor(id)
     with tempfile.TemporaryDirectory(prefix=network) as directory:
         root=pathlib.Path(directory)
+        # Keep the bind-mounted request log owned by the test runner.
+        (root / 'requests.jsonl').touch()
         def state(**values):
             temp=root/'state.tmp';temp.write_text(json.dumps(values));temp.replace(root/'state.json')
         (root/'server.py').write_text(FIXTURE);state(code=200)

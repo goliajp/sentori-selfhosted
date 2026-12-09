@@ -27,7 +27,7 @@ import { CommandPalette, openPalette } from './components/CommandPalette';
 import { Kbd, ThemeSwitch, ErrorBanner } from './components/ui';
 import { LanguageSwitch } from './components/LanguageSwitch';
 import { useT } from './i18n';
-import { api, type Me, type Project } from './lib/api';
+import { api, type Me, type Project, roleLabelKey } from './lib/api';
 import { formatApiError, useAsyncData } from './lib/useAsyncData';
 
 import { Dialog } from '../shared/design/Dialog';
@@ -302,7 +302,7 @@ export function App() {
               <span className="text-xs text-fg-subtle">
                 {me.email}
                 <span className="ml-1.5 text-fg-subtle/70">
-                  {me.role === 'superadmin' ? t('shell.roleOwner') : t('shell.roleAdmin')}
+                  {t(roleLabelKey(me.role))}
                 </span>
               </span>
             </div>

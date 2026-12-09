@@ -113,57 +113,79 @@ pub enum IngestError {
     Invalid(&'static str),
 }
 
+fn error_identity(ev: &IncomingEvent) -> (String, String, String) {
+    let err = ev.payload.get("error");
+    let etype = err
+        .and_then(|e| e.get("type"))
+        .and_then(Value::as_str)
+        .unwrap_or("Error");
+    let message = err
+        .and_then(|e| e.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    // In-app frames of the (already symbolicated) stack.
+    let frames = err.and_then(|e| e.get("stack")).and_then(Value::as_array);
+    if etype == "NativeCrash"
+        && ev.platform == "android"
+        && let Some(signal) = ev
+            .payload
+            .pointer("/exitInfo/signal/name")
+            .and_then(Value::as_str)
+        && let Some(stack) = frames
+        && let Some(frame) = stack
+            .iter()
+            .find(|f| f.get("inApp") == Some(&Value::Bool(true)))
+            .or(stack.first())
+        && let Some(function) = frame.get("function").and_then(Value::as_str)
+    {
+        let title = format!("{signal} in {function}");
+        return (
+            title.clone(),
+            message.to_string(),
+            format!("native-crash\x1f{title}"),
+        );
+    }
+    let mut sig = String::new();
+    if let Some(frames) = frames {
+        for f in frames {
+            if f.get("inApp").and_then(Value::as_bool) == Some(true) {
+                let file = f.get("file").and_then(Value::as_str).unwrap_or("?");
+                let func = f.get("function").and_then(Value::as_str).unwrap_or("?");
+                sig.push_str(file);
+                sig.push(':');
+                sig.push_str(func);
+                sig.push('\n');
+            }
+        }
+    }
+    // No in-app frames (dev-client bundles mark everything
+    // out-of-app): function names survive bundle line drift
+    // where file URLs and line numbers don't.
+    if sig.is_empty()
+        && let Some(frames) = frames
+    {
+        for f in frames {
+            if let Some(func) = f.get("function").and_then(Value::as_str) {
+                sig.push_str(func);
+                sig.push('\n');
+            }
+        }
+    }
+    // Last resort: type + message — with volatile fragments
+    // (timestamps, ids, counts) collapsed, or a message that
+    // embeds a timestamp opens a fresh issue per occurrence.
+    let fp_input = if sig.is_empty() {
+        format!("error\x1f{etype}\x1f{}", collapse_numbers(message))
+    } else {
+        format!("error\x1f{etype}\x1f{sig}")
+    };
+    (etype.to_string(), message.to_string(), fp_input)
+}
+
 /// Group title + fingerprint input, derived per kind.
 pub fn group_identity(ev: &IncomingEvent) -> Result<(String, String, String), IngestError> {
     match ev.kind {
-        Kind::Error => {
-            let err = ev.payload.get("error");
-            let etype = err
-                .and_then(|e| e.get("type"))
-                .and_then(Value::as_str)
-                .unwrap_or("Error");
-            let message = err
-                .and_then(|e| e.get("message"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            // In-app frames of the (already symbolicated) stack.
-            let frames = err.and_then(|e| e.get("stack")).and_then(Value::as_array);
-            let mut sig = String::new();
-            if let Some(frames) = frames {
-                for f in frames {
-                    if f.get("inApp").and_then(Value::as_bool) == Some(true) {
-                        let file = f.get("file").and_then(Value::as_str).unwrap_or("?");
-                        let func = f.get("function").and_then(Value::as_str).unwrap_or("?");
-                        sig.push_str(file);
-                        sig.push(':');
-                        sig.push_str(func);
-                        sig.push('\n');
-                    }
-                }
-            }
-            // No in-app frames (dev-client bundles mark everything
-            // out-of-app): function names survive bundle line drift
-            // where file URLs and line numbers don't.
-            if sig.is_empty()
-                && let Some(frames) = frames
-            {
-                for f in frames {
-                    if let Some(func) = f.get("function").and_then(Value::as_str) {
-                        sig.push_str(func);
-                        sig.push('\n');
-                    }
-                }
-            }
-            // Last resort: type + message — with volatile fragments
-            // (timestamps, ids, counts) collapsed, or a message that
-            // embeds a timestamp opens a fresh issue per occurrence.
-            let fp_input = if sig.is_empty() {
-                format!("error\x1f{etype}\x1f{}", collapse_numbers(message))
-            } else {
-                format!("error\x1f{etype}\x1f{sig}")
-            };
-            Ok((etype.to_string(), message.to_string(), fp_input))
-        }
+        Kind::Error => Ok(error_identity(ev)),
         Kind::Warn => {
             let name = ev
                 .name
@@ -739,6 +761,32 @@ mod tests {
         let a = group_identity(&error_event("smoke @ 2026-07-31T16:24:08.939Z", false))?;
         let b = group_identity(&error_event("smoke @ 2026-07-31T16:25:47.573Z", false))?;
         assert_eq!(a.2, b.2, "same stack shape must share a fingerprint");
+        Ok(())
+    }
+
+    #[test]
+    fn android_native_groups_by_signal_and_crashing_function() -> Result<(), IngestError> {
+        let make = |signal: &str, function: &str| IncomingEvent {
+            platform: "android".into(),
+            payload: json!({
+                "exitInfo": {"signal": {"name": signal}},
+                "error": {"type": "NativeCrash", "stack": [
+                    {"function": "libc.so!abort"},
+                    {"function": function, "inApp": true}
+                ]}
+            }),
+            ..error_event("crash", false)
+        };
+        let group = group_identity(&make("SIGABRT", "libapp.so!render"))?;
+        assert_eq!(group.0, "SIGABRT in libapp.so!render");
+        assert_ne!(
+            group.2,
+            group_identity(&make("SIGSEGV", "libapp.so!render"))?.2
+        );
+        assert_ne!(
+            group.2,
+            group_identity(&make("SIGABRT", "libapp.so!load"))?.2
+        );
         Ok(())
     }
 

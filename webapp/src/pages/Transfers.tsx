@@ -8,7 +8,7 @@ import { Dialog } from '../../shared/design/Dialog';
 import { ErrorBanner, TimeAgo, formatAbsolute } from '../components/ui';
 import { useShell } from '../App';
 import { useT } from '../i18n';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, isInstanceAdmin } from '../lib/api';
 import { canUse, type InstanceInfo } from '../lib/system-contract';
 import { parseTransferDescriptor, transferDescriptor, validIdentity, type ProjectTransfer, type TransferCommand } from '../lib/transfer-contract';
 import { formatApiError, useAsyncData } from '../lib/useAsyncData';
@@ -21,7 +21,7 @@ function saveFile(name: string, value: string) {
 type Action = TransferCommand['action'] | 'upload_copy' | 'upload_final' | 'tail';
 function isBusy(row: ProjectTransfer) { return row.jobs.some(job => job.state === 'queued' || job.state === 'running'); }
 export default function Transfers() {
-  const t = useT(), { me, projects, reloadProjects } = useShell(), owner = me.role === 'superadmin';
+  const t = useT(), { me, projects, reloadProjects } = useShell(), owner = isInstanceAdmin(me.role);
   const info = useAsyncData(async () => ({ instance: await api.instanceInfo(), system: await api.systemInfo() }), []);
   const list = useAsyncData(() => owner ? api.transfers() : Promise.resolve({ items: [] as ProjectTransfer[], configured: false, uploadLimit: 0 }), [owner]);
   const [create, setCreate] = useState<'source' | 'target' | null>(null);

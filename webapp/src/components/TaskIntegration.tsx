@@ -4,7 +4,7 @@ import { Surface } from '../../shared/design/Surface';
 import { Button, Field, Input } from '../../shared/design/controls';
 import { useShell } from '../App';
 import { useT } from '../i18n';
-import { api } from '../lib/api';
+import { api, isInstanceAdmin } from '../lib/api';
 import { formatApiError } from '../lib/useAsyncData';
 import { useScopedAsyncData } from '../lib/useScopedAsyncData';
 import { ErrorBanner } from './ui';
@@ -32,7 +32,7 @@ export function TaskIntegration({ project }: { project: string }) {
     {(error || state.error) && <ErrorBanner reason={error || state.error || ''}>{t('team.failed')}</ErrorBanner>}
     <Button small onClick={() => { setDraft(null); state.reload(); }}>{t('team.refresh')}</Button>
     {state.data && !state.data.vaultConfigured && <p>{t('team.vaultRequired')}</p>}
-    {state.data && <form className="form-stack" onSubmit={e => { e.preventDefault(); void save(); }}><fieldset className="form-stack min-w-0" disabled={busy || me.role !== 'superadmin' || !state.data.vaultConfigured}>
+    {state.data && <form className="form-stack" onSubmit={e => { e.preventDefault(); void save(); }}><fieldset className="form-stack min-w-0" disabled={busy || !isInstanceAdmin(me.role) || !state.data.vaultConfigured}>
       <div className="team-form-grid"><Field label={t('team.repository')}><Input required value={current.repository} onChange={e => patch({ repository: e.target.value })}/></Field><Field label={t('team.environment')}><Input required value={current.environment} onChange={e => patch({ environment: e.target.value })}/></Field></div>
       <Checkbox checked={current.enabled} onChange={nextChecked => patch({ enabled: nextChecked })} label={t('team.enabled')}/>
       {current.version > 0 && <Checkbox checked={rotate} onChange={nextChecked => setRotate(nextChecked)} label={t('team.rotate')}/>}

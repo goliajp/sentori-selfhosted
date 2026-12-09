@@ -50,6 +50,22 @@ object Sentori {
         }
     }
 
+    @JvmStatic
+    @Synchronized
+    fun start(config: SentoriConfig, context: Context, destinations: List<SentoriConfig>, legacyDestination: SentoriConfig) {
+        SentoriConfig.register(destinations, legacyDestination)
+        start(config, context)
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun configureIngest(config: SentoriConfig): Boolean {
+        if (!SentoriConfig.hasDestinationCatalog || SentoriConfig.current == null ||
+            SentoriConfig.destination(config.routeId) == null) return false
+        applyConfig(config)
+        return true
+    }
+
     private fun configure(config: SentoriConfig, context: Context?) {
         applicationContext = context?.applicationContext
         applyConfig(config)
@@ -87,7 +103,12 @@ object Sentori {
     private var applicationContext: Context? = null
 
     private fun applyConfig(config: SentoriConfig) {
-        val metadata = mapOf("release" to config.release, "environment" to config.environment)
+        val metadata = buildMap {
+            put("release", config.release)
+            put("environment", config.environment)
+            put(SentoriConfig.ROUTE_KEY, config.routeId)
+            config.group?.let { put("group", it) }
+        }
         applicationContext?.let { SentoriExitInfo.saveConfig(it, metadata) }
         SentoriCrashHandler.setConfig(metadata)
         SentoriConfig.set(config)
@@ -99,7 +120,7 @@ object Sentori {
     fun setEnvironment(name: String) {
         val config = SentoriConfig.current ?: return
         if (config.environment == name) return
-        applyConfig(SentoriConfig(config.token, config.ingestUrl, config.release, name, config.backendHealthUrl))
+        applyConfig(SentoriConfig(config.token, config.ingestUrl, config.release, name, config.backendHealthUrl, config.group))
     }
 
     /**
@@ -229,7 +250,7 @@ object Sentori {
         val payload = mutableMapOf<String, Any?>()
         error?.let { payload["error"] = it }
         data?.let { payload["data"] = it }
-        SentoriScope.context?.let { payload["context"] = it }
+        SentoriScope.captureContext(config.group)?.let { payload["context"] = it }
         payload["device"] = SentoriDevice.snapshot()
 
         val event =
@@ -249,6 +270,7 @@ object Sentori {
         if (pendingError != null) event[pendingErrorKey] = pendingError
         SentoriScope.userKey?.let { event["userKey"] = it }
 
+        event[SentoriConfig.ROUTE_KEY] = config.routeId
         SentoriTransport.enqueue(event)
         return id
     }

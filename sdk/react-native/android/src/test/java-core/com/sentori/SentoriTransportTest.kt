@@ -53,6 +53,29 @@ class SentoriTransportTest {
     }
 
     @Test
+    fun retryPreservesStackFramesSignalsAndNestedArrays() {
+        val dir = java.nio.file.Files.createTempDirectory("sentori-spill").toFile()
+        try {
+            val event = mapOf("payload" to mapOf(
+                "error" to mapOf("stack" to listOf(mapOf("function" to "load", "line" to 12))),
+                "signals" to listOf(mapOf("data" to listOf(listOf("tap", null)))),
+            ))
+            SentoriConfig.set(SentoriConfig(token = "st_test", ingestUrl = "http://127.0.0.1:9",
+                release = "test", environment = "test"))
+            SentoriTransport.forcedOutcomeForTests = 2
+            SentoriTransport.start(dir)
+            SentoriTransport.enqueue(event)
+            SentoriTransport.flush()
+            waitUntil("event spilled") { SentoriTransport.peekPersisted().isNotEmpty() }
+            val saved = SentoriTransport.peekPersisted().single()
+            assertEquals(SentoriConfig.current!!.routeId, saved[SentoriConfig.ROUTE_KEY])
+            assertEquals(event, saved - SentoriConfig.ROUTE_KEY)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun theEventsAServerRefusedInsideA200AreCounted() {
         // The batch endpoint answers 200 and puts each refusal in that
         // event's outcome. Reading only the status counted a refusal as

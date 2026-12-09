@@ -1,0 +1,92 @@
+{{- include "sentori.checks" . }}
+{{- if ne .Values.preset "pilot" }}{{ fail (printf "preset %s: not load tested yet" .Values.preset) }}{{ end }}
+{{- $tag := default .Chart.AppVersion .Values.image.tag }}
+{{- $image := printf "%s:%s" .Values.image.repository $tag }}
+{{- with .Values.image.digest }}{{ $image = printf "%s@%s" $.Values.image.repository . }}{{ end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "sentori.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ .Release.Name }}-pods
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: sentori
+  template:
+    metadata:
+      labels: {{- include "sentori.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{ .Values.podSecurityContext | toJson }}
+      nodeSelector: {{ .Values.nodeSelector | toJson }}
+      tolerations: {{ .Values.tolerations | toJson }}
+      affinity: {{ .Values.affinity | toJson }}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+      imagePullSecrets: {{ .Values.imagePullSecrets | toJson }}
+      containers:
+        - name: sentori
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{ .Values.securityContext | toJson }}
+          envFrom:
+            - secretRef:
+                name: {{ required "existingSecret is required" .Values.secrets.existingSecret | quote }}
+          env:
+            {{- range $key, $value := .Values.env }}
+            {{- if has $key (list "SENTORI_OWNER_EMAIL" "SENTORI_OWNER_PASSWORD" "SENTORI_OWNER_EMAIL_FILE" "SENTORI_OWNER_PASSWORD_FILE") }}{{ fail (printf "supply %s through secrets.existingSecret" $key) }}{{ end }}
+            {{- if has $key (list "SENTORI_ATTACHMENT_STORE" "SENTORI_BACKUP_DIR" "SENTORI_METRICS_ADDR") }}{{ fail (printf "env.%s is managed by the chart" $key) }}{{ end }}
+            {{- if has $key (list "SENTORI_SUPPORT_EMAIL" "SENTORI_SMTP_HOST" "SENTORI_SMTP_PORT" "SENTORI_SMTP_USER" "SENTORI_SMTP_FROM" "SENTORI_SMTP_TLS") }}{{ fail (printf "set %s through supportAccount.email or smtp.*" $key) }}{{ end }}
+            {{- if has $key (list "SENTORI_SMTP_PASS" "SENTORI_SMTP_PASS_FILE") }}{{ fail (printf "supply %s through secrets.existingSecret" $key) }}{{ end }}
+            - {name: {{ $key | quote }}, value: {{ $value | toString | quote }}}
+            {{- end }}
+            - {name: SENTORI_ATTACHMENT_STORE, value: "fs:/data/blobs"}
+            - {name: SENTORI_BACKUP_DIR, value: "/data/backups"}
+            {{- with .Values.supportAccount.email }}
+            - {name: SENTORI_SUPPORT_EMAIL, value: {{ . | quote }}}
+            {{- end }}
+            {{- with .Values.smtp }}
+            {{- if .host }}
+            - {name: SENTORI_SMTP_HOST, value: {{ .host | quote }}}
+            - {name: SENTORI_SMTP_PORT, value: {{ .port | toString | quote }}}
+            - {name: SENTORI_SMTP_TLS, value: {{ .tls | quote }}}
+            {{- with .user }}
+            - {name: SENTORI_SMTP_USER, value: {{ . | quote }}}
+            {{- end }}
+            {{- with .from }}
+            - {name: SENTORI_SMTP_FROM, value: {{ . | quote }}}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.metrics.enabled }}
+            - {name: SENTORI_METRICS_ADDR, value: "0.0.0.0:9090"}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8080}
+            {{- if .Values.metrics.enabled }}
+            - {name: metrics, containerPort: 9090}
+            {{- end }}
+          startupProbe:
+            httpGet: {port: http, path: /livez}
+            periodSeconds: 10
+            failureThreshold: {{ .Values.startupProbe.failureThreshold }}
+          livenessProbe:
+            httpGet: {port: http, path: /livez}
+          readinessProbe:
+            httpGet: {port: http, path: /readyz}
+          resources: {{ .Values.resources | toJson }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: data, mountPath: /data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if ne .Values.storage.storageClassName nil }}
+        storageClassName: {{ .Values.storage.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests: {storage: {{ .Values.storage.size | quote }}}

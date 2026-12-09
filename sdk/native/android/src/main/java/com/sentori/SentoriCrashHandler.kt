@@ -128,7 +128,7 @@ object SentoriCrashHandler {
 
     // ── internals ────────────────────────────────────────────────
 
-    private fun pendingDir(): File? {
+    internal fun pendingDir(): File? {
         val ctx = appCtx ?: return null
         val dir = File(ctx.filesDir, PENDING_DIR_NAME)
         if (!dir.exists()) dir.mkdirs()
@@ -143,7 +143,7 @@ object SentoriCrashHandler {
         val cfg = configMap()
         val release = cfg["release"] ?: "unknown"
         val environment = cfg["environment"] ?: "prod"
-        val context = SentoriScope.context
+        val context = SentoriScope.captureContext(cfg["group"])
 
         val device = JSONObject().apply {
             put("os", "android")
@@ -175,6 +175,7 @@ object SentoriCrashHandler {
             put("platform", "android")
             put("release", release)
             put("environment", environment)
+            put("_sentoriIngestRoute", cfg["_sentoriIngestRoute"])
             context?.let { put("context", JSONObject(it)) }
             put("device", device)
             put("app", app)
@@ -262,14 +263,14 @@ object SentoriCrashHandler {
         }
     }
 
-    private fun errorToJson(throwable: Throwable): JSONObject {
+    private fun errorToJson(throwable: Throwable, depth: Int = 0): JSONObject {
         return JSONObject().apply {
             put("type", throwable.javaClass.name)
             put("message", throwable.message ?: "")
             put("stack", framesToJson(throwable))
             val cause = throwable.cause
-            if (cause != null && cause !== throwable) {
-                put("cause", errorToJson(cause))
+            if (cause != null && cause !== throwable && depth < 8) {
+                put("cause", errorToJson(cause, depth + 1))
             } else {
                 put("cause", JSONObject.NULL)
             }

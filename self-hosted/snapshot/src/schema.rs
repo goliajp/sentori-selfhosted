@@ -7,6 +7,8 @@ pub const TABLES: &[&str] = &[
     "cloud_monthly_usage",
     "cloud_second_usage",
     "users",
+    "user_recovery_codes",
+    "login_challenges",
     "cloud_user_identities",
     "instance_operations",
     "auth_sessions",

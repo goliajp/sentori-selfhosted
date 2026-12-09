@@ -15,6 +15,7 @@ export default function ResetPassword() {
   const t = useT();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
+  const title = params.get('setup') === '1' ? 'auth.setPassword' : 'auth.resetPassword';
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -51,7 +52,7 @@ export default function ResetPassword() {
     <AuthShell><AuthenticationMode>
       {done ? (
         <div className="auth-form">
-          <h1 className="text-lg font-semibold">{t('auth.resetPassword')}</h1>
+          <h1 className="text-lg font-semibold">{t(title)}</h1>
           <p className="text-sm text-fg-muted">{t('auth.resetDone')}</p>
           <Link
             to="/login"
@@ -62,7 +63,7 @@ export default function ResetPassword() {
         </div>
       ) : (
         <form onSubmit={submit} className="auth-form">
-          <h1 className="text-lg font-semibold">{t('auth.resetPassword')}</h1>
+          <h1 className="text-lg font-semibold">{t(title)}</h1>
           {!token && <p className="text-xs text-danger">{t('auth.missingToken')}</p>}
           <Field label={t('auth.newPassword12')}>
             <Input

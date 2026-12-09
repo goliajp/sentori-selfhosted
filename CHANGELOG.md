@@ -1,5 +1,16 @@
 # Sentori CHANGELOG
 
+## 5.4.0
+
+- Add optional TOTP two-step verification for console accounts, with one-time recovery codes, owner reset for admins and the support account, and `sentori-operator mfa reset --email` for an owner who lost both. See [two-step verification](docs/self-hosting.md#two-step-verification).
+- Add a configured support account (`SENTORI_SUPPORT_EMAIL`) that sees every project and operates the instance without managing accounts; the owner issues its single-use password link.
+- Resolve the client address past every trusted proxy in `X-Forwarded-For`; `SENTORI_TRUSTED_PROXIES` accepts CIDR ranges.
+- Start only on a compatible schema: a server may run on a database migrated by a later release when those later migrations are marked `expand`. `sentori-server serve` checks without migrating and `sentori-operator migrate` migrates separately. Rolling back to 5.3.1 or earlier still needs the pre-upgrade database backup.
+- A fresh instance requires `SENTORI_OWNER_PASSWORD` together with `SENTORI_OWNER_EMAIL`; the server no longer generates and logs an initial password.
+- Run the Compose application with a read-only root filesystem.
+- Center the empty workbench and show a spinner while issue details load.
+- Self-hosted upgrades move Prometheus scraping off the application port. To continue scraping, set `SENTORI_METRICS_ADDR=127.0.0.1:9090` and point Prometheus at that listener. Metrics are disabled when the setting is empty. See [container networking instructions](docs/self-hosting.md#prometheus).
+
 ## 5.3.1
 
 - Open issue notifications at the triggering occurrence and keep ignored issues out of the open queue.

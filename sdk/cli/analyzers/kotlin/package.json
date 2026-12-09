@@ -1,0 +1,26 @@
+{
+  "name": "@goliapkg/sentori-lint-kotlin",
+  "version": "0.3.1",
+  "description": "Prebuilt kotlin analyzer for sentori lint",
+  "license": "Apache-2.0 OR MIT",
+  "author": "GOLIA K.K. <takagi@golia.jp> (https://golia.jp)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goliajp/sentori-selfhosted.git",
+    "directory": "sdk/cli/analyzers/kotlin"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "licenses/",
+    "README.md",
+    "build.json",
+    "verify.mjs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "node verify.mjs"
+  }
+}

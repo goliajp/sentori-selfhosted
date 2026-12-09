@@ -9,7 +9,7 @@ import { useShell } from '../App';
 import { CopyCode } from '../components/CopyCode';
 import { ErrorBanner, Field, Input, Select } from '../components/ui';
 import { useT } from '../i18n';
-import { api, type Project } from '../lib/api';
+import { api, type Project, isInstanceAdmin } from '../lib/api';
 import { platformLabel } from '../lib/platform-label';
 import { findSetupEvent, hasReadableSource, SETUP_DOCS, SETUP_PLATFORMS, setupCheckId, setupPlatform, type SetupPlatform } from '../lib/setup';
 import { setupSnippets } from '../lib/setup-snippets';
@@ -40,7 +40,7 @@ export default function Setup() {
           )}
         </div>
         {!project ? (
-          me.role === 'superadmin' && (params.has('new') || projects.length === 0) ? <CreateProject onCreated={(p) => {
+          isInstanceAdmin(me.role) && (params.has('new') || projects.length === 0) ? <CreateProject onCreated={(p) => {
             setCreated(p); setActiveProjectId(p.id,{pathname:'/setup'}); void reloadProjects();
           }} /> : <p className="rounded-xl border border-border bg-surface p-6 text-sm text-fg-muted">{t('setup.askOwner')}</p>
         ) : <ProjectSetup key={`${project.id}:${params.get('platform') ?? ''}`} project={project} initialPlatform={params.get('platform')} />}

@@ -10,7 +10,7 @@ import { Dialog } from '../../shared/design/Dialog';
 import { useShell } from '../App';
 import { ErrorBanner, Select, TimeAgo } from '../components/ui';
 import { useT } from '../i18n';
-import { api, ApiError, type Project, type ProjectApp, type ProjectHealth } from '../lib/api';
+import { api, ApiError, type Project, type ProjectApp, type ProjectHealth, isInstanceAdmin } from '../lib/api';
 import { platformLabel } from '../lib/platform-label';
 import { releaseDisplayName } from '../lib/release-name';
 import { appDisplayName, isIdentifiedApp } from '../lib/app-name';
@@ -21,7 +21,7 @@ export default function ProjectsPage() {
   const currentSearchParams=useDocumentSearchParams();
   const t = useT(), projectForm=useId();
   const { me, projects, activeProject, setActiveProjectId, reloadProjects } = useShell();
-  const owner = me.role === 'superadmin';
+  const owner = isInstanceAdmin(me.role);
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '', platformFilter = params.get('platform') ?? '';
   const [editing, setEditing] = useState<Project | 'new' | null>(null);

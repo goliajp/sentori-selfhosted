@@ -46,6 +46,25 @@ final class SentoriVerbsTests: XCTestCase {
         XCTAssertEqual(SentoriCrashHandler.config()["environment"] as? String, "staging")
     }
 
+    func testGroupChangesOnASharedDestination() {
+        func config(_ group: String?) -> SentoriConfig {
+            SentoriConfig(token: "fixture", ingestUrl: "http://127.0.0.1:9", release: "487",
+                          environment: "test", group: group)
+        }
+        let a = config("p"), b = config("s")
+        Sentori.start(a, destinations: [a, b], legacyDestination: a)
+        Sentori.context(["group": "stale", "device": "camera"])
+        Sentori.warn("first")
+        XCTAssertTrue(Sentori.configureIngest(b))
+        Sentori.setEnvironment("staging")
+        Sentori.warn("second")
+        XCTAssertTrue(Sentori.configureIngest(config(nil)))
+        Sentori.warn("third")
+        let contexts = queued().compactMap { ($0["payload"] as? [String: Any])?["context"] as? [String: String] }
+        XCTAssertEqual(contexts, [["group": "p", "device": "camera"],
+                                  ["group": "s", "device": "camera"], ["device": "camera"]])
+    }
+
     func testDeferredAssemblyKeepsCaptureTimeAndExcludesFutureSignals() {
         started()
         Sentori.pushSignal(kind: "before")

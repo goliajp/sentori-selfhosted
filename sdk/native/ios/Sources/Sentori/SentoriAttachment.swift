@@ -53,9 +53,10 @@ enum SentoriAttachment {
         base64: String,
         mediaType: String,
         source: String = "ios",
+        destination: SentoriConfig? = SentoriConfig.current,
         completion: ((Bool) -> Void)? = nil
     ) {
-        guard let config = SentoriConfig.current, known.contains(kind),
+        guard let config = destination, known.contains(kind),
             knownSources.contains(source),
             let encodedId = eventId.addingPercentEncoding(
                 withAllowedCharacters: .urlPathAllowed),

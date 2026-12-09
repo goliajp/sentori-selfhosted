@@ -1,0 +1,10 @@
+{
+  "name": "sentori-comparison-typescript-latest",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "typescript": "7.0.2",
+    "oxlint": "1.92.0",
+    "oxlint-tsgolint": "7.0.2006"
+  }
+}

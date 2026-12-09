@@ -17,7 +17,7 @@ use crate::session_mw::SessionContext;
 use crate::state::AppState;
 
 fn superadmin_only(ctx: &SessionContext) -> Result<(), (StatusCode, Json<Value>)> {
-    if ctx.role.is_superadmin() {
+    if ctx.role.is_instance_admin() {
         Ok(())
     } else {
         Err((
@@ -147,7 +147,7 @@ pub async fn get(
                 // I wrote the opposite here first, in a comment
                 // claiming the route was superadmin-only. It is not.
                 "webhookConfigured": webhook_url.is_some() || blob.is_some(),
-                "webhookUrl": if ctx.role.is_superadmin() {
+                "webhookUrl": if ctx.role.is_instance_admin() {
                     blob.as_ref().and_then(|bytes|state.vault.as_ref().and_then(|vault|crate::integrations::open(vault,project_id,"legacy_webhook",bytes).ok().map(|s|s.endpoint))).or(webhook_url)
                 } else { None },
             })),

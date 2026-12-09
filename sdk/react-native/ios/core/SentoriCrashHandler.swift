@@ -138,6 +138,8 @@ import MachO
             "traceId": NSNull(),
             "spanId": NSNull(),
         ]
+        event["_sentoriIngestRoute"] = cfg["_sentoriIngestRoute"]
+        event["group"] = cfg["group"]
 
         // Phase 42 sub-E.04/07: capture the screen + view tree right
         // before the app dies. The handler runs synchronously on the

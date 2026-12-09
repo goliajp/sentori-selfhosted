@@ -41,6 +41,7 @@ class SentoriPendingCrashTest {
           "error": {
             "type": "java.lang.IllegalStateException",
             "message": "boom",
+            "cause": {"type":"RootCause","message":"offline","stack":[{"function":"connect"}]},
             "stack": [
               { "function": "com.example.Foo.bar", "file": "Foo.kt", "line": 42, "inApp": true },
               { "function": "main" }
@@ -90,6 +91,9 @@ class SentoriPendingCrashTest {
         @Suppress("UNCHECKED_CAST") val error = payload["error"] as Map<String, Any?>
         assertEquals("java.lang.IllegalStateException", error["type"])
         assertEquals("boom", error["message"])
+        val cause = error["cause"] as Map<*, *>
+        assertEquals("RootCause", cause["type"])
+        assertEquals(listOf(mapOf("function" to "connect")), cause["stack"])
 
         @Suppress("UNCHECKED_CAST") val stack = error["stack"] as List<Map<String, Any?>>
         assertEquals(2, stack.size)
