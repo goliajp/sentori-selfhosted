@@ -49,7 +49,8 @@ mod tests {
 
     #[test]
     fn direct_env_wins_over_file() -> std::io::Result<()> {
-        let f = std::env::temp_dir().join("sentori-envtest-direct");
+        let dir = tempfile::tempdir()?;
+        let f = dir.path().join("secret");
         std::fs::write(&f, "from-file\n")?;
         let got = resolve(
             Some("direct".into()),
@@ -62,7 +63,8 @@ mod tests {
 
     #[test]
     fn file_variant_is_read_and_trimmed() -> std::io::Result<()> {
-        let f = std::env::temp_dir().join("sentori-envtest-file");
+        let dir = tempfile::tempdir()?;
+        let f = dir.path().join("secret");
         std::fs::write(&f, "  s3cret\n")?;
         let got = resolve(None, Some(f.to_string_lossy().into_owned()), "T_FILE");
         assert_eq!(got.as_deref(), Some("s3cret"));
@@ -71,7 +73,8 @@ mod tests {
 
     #[test]
     fn empty_direct_falls_through_to_file() -> std::io::Result<()> {
-        let f = std::env::temp_dir().join("sentori-envtest-empty");
+        let dir = tempfile::tempdir()?;
+        let f = dir.path().join("secret");
         std::fs::write(&f, "value")?;
         let got = resolve(
             Some("  ".into()),

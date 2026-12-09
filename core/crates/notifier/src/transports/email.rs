@@ -121,6 +121,33 @@ impl EmailTransport {
     /// [`TransportError::Email`] when the `From` / `To`
     /// address fails to parse, or the body fails to encode.
     pub fn build_message(&self, n: &Notification) -> Result<Message, TransportError> {
+        self.build_parts(n, None)
+    }
+
+    /// Send an alert with equivalent HTML and plain-text representations.
+    ///
+    /// # Errors
+    ///
+    /// [`TransportError::Email`] when the message fails to build or the
+    /// SMTP server rejects or drops it.
+    pub async fn send_alternative(
+        &self,
+        n: &Notification,
+        html: String,
+    ) -> Result<(), TransportError> {
+        let msg = self.build_parts(n, Some(html))?;
+        self.inner
+            .send(msg)
+            .await
+            .map_err(|e| TransportError::Email(format!("smtp send: {e}")))?;
+        Ok(())
+    }
+
+    fn build_parts(
+        &self,
+        n: &Notification,
+        html: Option<String>,
+    ) -> Result<Message, TransportError> {
         let from: lettre::message::Mailbox = self
             .from
             .parse()
@@ -128,22 +155,22 @@ impl EmailTransport {
         // Use the parsed sender domain, including when From has a display name.
         // lettre does not generate a Message-ID unless explicitly requested.
         let message_id = format!("<{}@{}>", uuid::Uuid::new_v4(), from.email.domain());
-        Message::builder()
+        let builder = Message::builder()
             .message_id(Some(message_id))
             .from(from)
             .to(n
                 .recipient
                 .parse()
                 .map_err(|e| TransportError::Email(format!("to parse: {e}")))?)
-            .subject(&n.subject)
-            // Explicit charset: without it some readers fall back to
-            // latin-1 and UTF-8 punctuation renders mojibake.
-            .singlepart(
-                lettre::message::SinglePart::builder()
-                    .header(lettre::message::header::ContentType::TEXT_PLAIN)
-                    .body(n.body.clone()),
-            )
-            .map_err(|e| TransportError::Email(format!("body build: {e}")))
+            .subject(&n.subject);
+        match html {
+            Some(html) => builder.multipart(lettre::message::MultiPart::alternative_plain_html(
+                n.body.clone(),
+                html,
+            )),
+            None => builder.singlepart(lettre::message::SinglePart::plain(n.body.clone())),
+        }
+        .map_err(|e| TransportError::Email(format!("body build: {e}")))
     }
 }
 
@@ -177,6 +204,25 @@ mod tests {
             from: "sentori@example.com".into(),
             tls: SmtpTls::Plain,
         }
+    }
+
+    #[test]
+    fn alert_has_plain_and_html_alternatives() {
+        let mailer = EmailTransport::new(cfg()).unwrap();
+        let note = Notification::new(
+            Channel::Email,
+            "operator@example.com",
+            "Issue",
+            "plain alert",
+        );
+        let mime = mailer
+            .build_parts(&note, Some("<p>HTML alert</p>".into()))
+            .unwrap()
+            .formatted();
+        let wire = String::from_utf8(mime).unwrap();
+        assert!(wire.contains("multipart/alternative"));
+        assert!(wire.contains("text/plain") && wire.contains("text/html"));
+        assert!(wire.contains("plain alert") && wire.contains("HTML alert"));
     }
 
     #[test]

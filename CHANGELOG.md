@@ -1,5 +1,10 @@
 # Sentori CHANGELOG
 
+## 5.4.1
+
+- Send new and regressed issue alerts as multipart email with a plain-text and an HTML part. The subject names the project, environment and issue; the body lists platform, release, device, OS version and time of the occurrence, with a link to it.
+- Add `SENTORI_MAIL_BASE_URL` for the origin used in email links when operators reach the console at a different address than SDK users. It defaults to `SENTORI_BASE_URL`.
+
 ## 5.4.0
 
 - Add optional TOTP two-step verification for console accounts, with one-time recovery codes, owner reset for admins and the support account, and `sentori-operator mfa reset --email` for an owner who lost both. See [two-step verification](docs/self-hosting.md#two-step-verification).

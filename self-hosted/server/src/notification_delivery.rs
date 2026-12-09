@@ -121,34 +121,67 @@ async fn target(state: &AppState, row: &Claim) -> Result<Result<Target, Outcome>
     .map_err(|code| Outcome::failure("failed", code)))
 }
 
+async fn send_email(
+    state: &AppState,
+    row: &Claim,
+    target: &Target,
+    payload: &Value,
+    id: Uuid,
+) -> Outcome {
+    let Some(transport) = state.mailer.transport() else {
+        return Outcome::failure("failed", "smtp_unconfigured");
+    };
+    let route = payload["route"].as_str().unwrap_or("/");
+    let link = format!("{}{route}", state.mailer.base_url().trim_end_matches('/'));
+    let title = payload["title"].as_str().unwrap_or("Sentori notification");
+    let description = payload["body"].as_str().unwrap_or("");
+    let mut note = Notification::new(
+        Channel::Email,
+        target.settings.recipient.clone(),
+        title,
+        format!("{description}\n\n{link}\n\nSentori delivery: {id}"),
+    )
+    .with_project(row.project_id);
+    let mut html = None;
+    if let Some(issue) = row
+        .issue_id
+        .filter(|_| matches!(row.event_kind.as_str(), "issue.new" | "issue.regressed"))
+    {
+        let occurrence = url::Url::parse(&link).ok().and_then(|url| {
+            url.query_pairs()
+                .find(|(key, _)| key == "occurrence")
+                .and_then(|(_, id)| Uuid::parse_str(&id).ok())
+        });
+        let fields = sqlx::query_scalar::<_, Value>("SELECT jsonb_build_object('project',p.name,'group',i.group_title,'platform',e.platform,'environment',e.environment,'release',e.release,'occurred',to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS UTC'),'device',e.payload#>>'{device,model}','os',e.payload#>>'{device,osVersion}') FROM projects p JOIN issues i ON i.project_id=p.id AND i.id=$2 LEFT JOIN events e ON e.project_id=p.id AND e.issue_id=i.id AND e.id=$3 WHERE p.id=$1")
+            .bind(row.project_id).bind(issue).bind(occurrence).fetch_optional(&state.pool).await;
+        let fields = match fields {
+            Ok(value) => value.unwrap_or(Value::Null),
+            Err(_) => return Outcome::failure("failed", "issue_context_unavailable"),
+        };
+        let alert = crate::issue_email::render(&row.event_kind, description, &fields, &link, id);
+        note.subject = alert.0;
+        note.body = alert.1;
+        html = Some(alert.2);
+    }
+    let deliver = async {
+        match html {
+            Some(body) => transport.send_alternative(&note, body).await,
+            None => transport.send(&note).await,
+        }
+    };
+    match tokio::time::timeout(Duration::from_secs(15), deliver).await {
+        Ok(Ok(())) => Outcome::delivered(),
+        // SMTP may have accepted DATA before a connection failure. The UI exposes uncertainty.
+        Ok(Err(_)) => Outcome::failure("uncertain", "smtp_delivery_uncertain"),
+        Err(_) => Outcome::failure("uncertain", "timeout"),
+    }
+}
+
 async fn send(state: &AppState, row: &Claim, target: &Target) -> Outcome {
     let payload: Value = row.payload.clone();
     let id: Uuid = row.id;
     if target.kind == "email" {
-        let Some(transport) = state.mailer.transport() else {
-            return Outcome::failure("failed", "smtp_unconfigured");
-        };
-        let body = format!(
-            "{}\n\n{}{}\n\nSentori delivery: {id}",
-            payload["body"].as_str().unwrap_or(""),
-            state.mailer.base_url(),
-            payload["route"].as_str().unwrap_or("/")
-        );
-        let notification = Notification::new(
-            Channel::Email,
-            target.settings.recipient.clone(),
-            payload["title"].as_str().unwrap_or("Sentori notification"),
-            body,
-        )
-        .with_project(row.project_id);
-        return match tokio::time::timeout(Duration::from_secs(15), transport.send(&notification))
-            .await
-        {
-            Ok(Ok(())) => Outcome::delivered(),
-            // SMTP may have accepted DATA before a connection failure. The UI exposes uncertainty.
-            Ok(Err(_)) => Outcome::failure("uncertain", "smtp_delivery_uncertain"),
-            Err(_) => Outcome::failure("uncertain", "timeout"),
-        };
+        return send_email(state, row, target, &payload, id).await;
     }
     let prepared = match crate::integrations::prepare(
         &target.kind,

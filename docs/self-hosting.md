@@ -98,6 +98,7 @@ mounted file (`SENTORI_SMTP_PASS_FILE`, `SENTORI_DATABASE_URL_FILE`,
 | `SENTORI_PORT` | `8080` | Host port for dashboard + ingest. |
 | `SENTORI_VERSION` | `latest` | Pin an image tag instead of tracking latest. |
 | `SENTORI_SMTP_HOST` | *(empty)* | Empty runs without email — everything else works and Settings shows the channel as not configured. Password links are then not emailed; the owner issues them from **Settings → Users**. See `SENTORI_SMTP_{PORT,USER,PASS,FROM,TLS}`. |
+| `SENTORI_MAIL_BASE_URL` | `SENTORI_BASE_URL` | Origin used for links in emails (password links and issue alerts). Set it when operators reach the console at a different address than SDK users, such as a private network name. |
 | `SENTORI_SUPPORT_EMAIL` | *(empty)* | Creates a support account with this address, without a password. See [Support account](#support-account). |
 | `SENTORI_ARTIFACT_KEEP_RELEASES` | `20` | Keep symbolication artifacts for the newest N releases per project. `0` disables. |
 | `SENTORI_EVENT_RETENTION_DAYS` | `90` | Delete raw events and their attachments after N days. `0` disables. |

@@ -51,6 +51,7 @@ mod ingest_metrics;
 mod ingest_policy;
 mod instance_operations;
 mod integrations;
+mod issue_email;
 mod jobs;
 mod mailer;
 mod mfa;
