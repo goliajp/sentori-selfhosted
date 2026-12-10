@@ -1,5 +1,9 @@
 # Sentori CHANGELOG
 
+## 5.4.2
+
+- Stop the server and the Cloud control plane on SIGTERM. In a container they run as PID 1 and ignored it, so `docker compose stop` and Kubernetes pod shutdown waited for the grace period and killed them. They now stop accepting connections and finish in-flight requests first.
+
 ## 5.4.1
 
 - Send new and regressed issue alerts as multipart email with a plain-text and an HTML part. The subject names the project, environment and issue; the body lists platform, release, device, OS version and time of the occurrence, with a link to it.

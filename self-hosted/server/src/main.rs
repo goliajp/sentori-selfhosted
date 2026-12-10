@@ -95,7 +95,7 @@ async fn main() -> anyhow::Result<()> {
         .or_else(|| env_config::env_or_file("DATABASE_URL"))
         .context("SENTORI_DATABASE_URL (or DATABASE_URL) env var required")?;
     let pool = connect_data_plane(&db_url).await?;
-    let mut instance_lock = sentori_snapshot::reset::shared_guard(&pool).await?;
+    let instance_lock = sentori_snapshot::reset::shared_guard(&pool).await?;
     sentori_snapshot::reset::ensure_available(&pool).await?;
 
     // `sentori-server reset-password <email>` — the operator path
@@ -202,22 +202,47 @@ async fn main() -> anyhow::Result<()> {
         sentori_request_origin::middleware,
     ));
     tokio::select! {
-        result = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()) => result.context("serve")?,
+        result = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+            .with_graceful_shutdown(shutdown_signal()) => {
+            result.context("serve")?;
+            info!("stopped on signal");
+        }
         result = async {
             match metrics_listener {
                 Some(listener) => axum::serve(listener, metrics).await,
                 None => std::future::pending().await,
             }
         } => result.context("serve metrics")?,
-        result = async {
-            loop {
-                tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-                sqlx::query("SELECT 1").execute(&mut instance_lock).await.context("instance lock connection lost; stopping server")?;
-            }
-            #[allow(unreachable_code)] Ok::<(),anyhow::Error>(())
-        } => result?,
+        result = hold_instance_lock(instance_lock) => result?,
     }
     Ok(())
+}
+
+async fn hold_instance_lock(mut lock: sqlx::PgConnection) -> anyhow::Result<()> {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        sqlx::query("SELECT 1")
+            .execute(&mut lock)
+            .await
+            .context("instance lock connection lost; stopping server")?;
+    }
+}
+
+// containers stop with SIGTERM, and a PID 1 process ignores it unless it installs a handler
+async fn shutdown_signal() {
+    let mut terminate =
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(stream) => stream,
+            Err(error) => {
+                tracing::warn!(%error, "cannot listen for SIGTERM");
+                let _ = tokio::signal::ctrl_c().await;
+                return;
+            }
+        };
+    tokio::select! {
+        _ = terminate.recv() => {}
+        _ = tokio::signal::ctrl_c() => {}
+    }
 }
 
 async fn ensure_serving_schema(
