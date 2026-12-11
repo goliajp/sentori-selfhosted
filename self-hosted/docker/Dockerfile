@@ -36,6 +36,7 @@ WORKDIR /src
 COPY VERSION /src/VERSION
 COPY core/ /src/core/
 COPY self-hosted/ /src/self-hosted/
+COPY sdk/rust/ /src/sdk/rust/
 
 WORKDIR /src/self-hosted/server
 # Bound release compilation on shared runners; callers may choose a larger pool.

@@ -62,7 +62,7 @@ pub struct WireEvent {
 /// Public so the unauthenticated validator reports the same outcome.
 /// Two copies of this would let `/v1/events/validate` disagree with
 /// what ingest does, which is worse than having no validator.
-pub const VALID_PLATFORMS: [&str; 5] = ["javascript", "ios", "android", "web", "weapp"];
+pub const VALID_PLATFORMS: [&str; 6] = ["javascript", "ios", "android", "web", "weapp", "server"];
 
 /// Where a platform we do not recognise is stored.
 ///
@@ -108,6 +108,9 @@ pub async fn prepare(
         state.ingest_counters.unknown_platform();
         tracing::info!(platform = %w.platform, "unrecognised platform, stored as unknown");
         w.platform = UNKNOWN_PLATFORM.to_string();
+    }
+    if w.platform == "server" {
+        super::server_event::adopt(&mut w.payload)?;
     }
 
     // Postgres cannot store a NUL in `text` or `jsonb`, so one
@@ -156,7 +159,8 @@ pub async fn prepare(
         }
         w.occurred_at = now;
     }
-    if w.kind == Kind::Error {
+    // Server stacks arrive symbolized.
+    if w.kind == Kind::Error && w.platform != "server" {
         let n = crate::symbolicate::symbolicate_payload(
             &state.pool,
             &state.attachments,

@@ -44,6 +44,7 @@ mod db;
 mod env_config;
 mod event_filter;
 mod fcm;
+mod grouping;
 mod handlers;
 mod hcm;
 mod identity;
@@ -72,6 +73,7 @@ mod push_worker;
 mod rate_limit;
 mod resymbolicate;
 mod security_headers;
+mod self_report;
 mod session_mw;
 mod source_bundle;
 mod state;
@@ -145,6 +147,7 @@ async fn main() -> anyhow::Result<()> {
     let bind = std::env::var("SENTORI_BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
 
     info!(%bind, "sentori self-hosted server boot");
+    let reporter = self_report::init();
 
     let command = args.get(1).map(String::as_str);
     let schema = sentori_snapshot::healthcheck::serving_schema(&pool).await;
@@ -187,20 +190,9 @@ async fn main() -> anyhow::Result<()> {
 
     let metrics_listener = bind_metrics_listener().await?;
     let metrics = handlers::metrics_router(state.clone());
-    // Baseline HSTS / X-Content-Type-Options / X-Frame-Options /
-    // Referrer-Policy on every response. Wrapping at the outermost
-    // point catches every route, including the ones added by nested
-    // Routers inside `handlers::router`.
-    let app = handlers::router(state).layer(axum::middleware::from_fn(
-        security_headers::add_baseline_headers,
-    ));
-
+    let app = serving_app(state, proxies);
     let listener = TcpListener::bind(&bind).await.context("bind")?;
     info!(%bind, "ready");
-    let app = app.layer(axum::middleware::from_fn_with_state(
-        proxies,
-        sentori_request_origin::middleware,
-    ));
     tokio::select! {
         result = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
             .with_graceful_shutdown(shutdown_signal()) => {
@@ -215,7 +207,28 @@ async fn main() -> anyhow::Result<()> {
         } => result.context("serve metrics")?,
         result = hold_instance_lock(instance_lock) => result?,
     }
+    reporter.flush(std::time::Duration::from_secs(5));
     Ok(())
+}
+
+fn serving_app(
+    state: Arc<AppState>,
+    proxies: Arc<sentori_request_origin::TrustedProxies>,
+) -> axum::Router {
+    // Baseline HSTS / X-Content-Type-Options / X-Frame-Options /
+    // Referrer-Policy on every response. Wrapping at the outermost
+    // point catches every route, including the ones added by nested
+    // Routers inside `handlers::router`.
+    handlers::router(state)
+        .layer(axum::middleware::from_fn(
+            security_headers::add_baseline_headers,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            proxies,
+            sentori_request_origin::middleware,
+        ))
+        .layer(axum::middleware::from_fn(self_report::quiet_own_reports))
+        .layer(sentori::tower::RequestLayer::new())
 }
 
 async fn hold_instance_lock(mut lock: sqlx::PgConnection) -> anyhow::Result<()> {
@@ -319,11 +332,17 @@ async fn start_workers(state: &Arc<AppState>) -> anyhow::Result<()> {
 }
 
 fn init_tracing() {
+    use tracing_subscriber::prelude::*;
     // RUST_LOG-style filter, compact single-line format to
     // stdout — docker logs / journald pick it up as-is.
     let filter = std::env::var("RUST_LOG").unwrap_or_else(|_| "info,sqlx=warn".to_string());
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
+    // the filter is the log's; self-reporting picks its own level
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_filter(tracing_subscriber::EnvFilter::new(filter)),
+        )
+        .with(sentori::tracing::layer())
         .init();
 }
 

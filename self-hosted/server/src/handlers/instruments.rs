@@ -118,12 +118,16 @@ pub async fn get(
         Err(error) => return super::jobs::database_error(error),
     };
 
-    (
-        StatusCode::OK,
-        Json(instrument_json(
-            hours, &activity, &asserts, &probes, &traces, &launch,
-        )),
-    )
+    let routes =
+        super::server_routes::rows(&state.pool, project_id, q.release.as_deref(), query, hours)
+            .await;
+    let routes = match routes {
+        Ok(rows) => rows,
+        Err(error) => return super::jobs::database_error(error),
+    };
+    let mut body = instrument_json(hours, &activity, &asserts, &probes, &traces, &launch);
+    body["routes"] = Value::Array(routes);
+    (StatusCode::OK, Json(body))
 }
 
 async fn launch_rows(

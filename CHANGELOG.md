@@ -1,5 +1,11 @@
 # Sentori CHANGELOG
 
+## 5.5.0
+
+- Accept events from backend services with `platform: "server"`. Each event names its service in `payload.service.name`; each service becomes one app of the project, its errors never share an issue with another service, and a 5xx response reported without an underlying error groups per method, route and status. Request summaries (`http.server` traces, one per route per minute) appear under a new Services tab in Instruments. See [server-side services](docs/protocol.md#server-side-services).
+- Add the Rust SDK, the `sentori` crate: a `tracing` layer for errors and warnings, a panic hook, and axum/tower middleware that sends per-route request summaries and reports 5xx responses. See [`sdk/rust`](sdk/rust/README.md).
+- Report the server's own errors, panics and request summaries through the Rust SDK when `SENTORI_SELF_REPORT_URL` and `SENTORI_SELF_REPORT_TOKEN` are set. Off by default. See [optional configuration](docs/self-hosting.md#optional-configuration).
+
 ## 5.4.3
 
 - Add `sentori-operator check`, a read-only check for upgrade tooling: it exits 0 when the image can serve the configured database (reachable, migrations compatible, blob directory readable) and 1 otherwise, and leaves backup age and recovery drills to `healthcheck`.

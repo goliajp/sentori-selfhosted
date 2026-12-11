@@ -34,14 +34,29 @@ the server to mint one, so retries cannot be deduplicated. Reusing an ID does no
 update the stored event, and a duplicate in the same project does not increment
 issue counts. Never reuse an ID for another event or project.
 
-Recognized platforms are `javascript`, `ios`, `android`, `web`, and `weapp`.
-There is no `rust` or `server` platform: unrecognized strings are normalized to
-`unknown`. For an existing backend App registered with `javascript`, keep that
-platform and its configured `payload.app.identifier`; App kind `webapi` is
-separate from the wire platform. App identity is scoped by the token's project,
-platform and identifier, not the display name or release prefix.
+Recognized platforms are `javascript`, `ios`, `android`, `web`, `weapp`, and
+`server`. Unrecognized strings are normalized to `unknown`. App identity is
+scoped by the token's project, platform and identifier, not the display name or
+release prefix.
 
-A backend batch can omit all session and other side channels:
+### Server-side services
+
+A backend service reports with `platform: "server"` and names itself in
+`payload.service.name` (1 to 200 characters, no control characters). An event
+without it is refused with 400 `invalid_payload`. The name is the service's
+identity: each service becomes one app of the project, with the service name as
+its identifier, and its errors never share an issue with another service.
+`payload.service.instance` (host, pod or container) and `payload.runtime`
+(`{ "name": "rust", "version": "1.100.1" }`) are optional and shown with the
+event. Stacks arrive symbolized; the server does not apply source maps or
+native symbols to them, and `inApp` should mark the service's own frames.
+
+An error raised while handling a request carries `payload.request`: `method`,
+the route template (not the raw path), `status`, `durationMs` and `requestId`.
+Do not send query strings, headers or bodies. A 5xx response without an
+underlying error is an `error` of type `Http5xx`; such errors group per
+`method route status`, whatever their messages say. A panic is an `error` of
+type `panic` with the panic location as its first in-app frame.
 
 ```json
 {
@@ -49,16 +64,42 @@ A backend batch can omit all session and other side channels:
     "id": "01920000-0000-7000-8000-000000000001",
     "kind": "error",
     "occurredAt": "2026-10-18T06:00:00Z",
-    "platform": "javascript",
-    "release": "my-api@1.0.0",
-    "environment": "staging",
+    "platform": "server",
+    "release": "1.4.0",
+    "environment": "production",
     "payload": {
-      "app": { "identifier": "my-api" },
-      "error": { "type": "Http500", "message": "database unavailable", "stack": [] }
+      "service": { "name": "my-api", "instance": "api-7f9c" },
+      "runtime": { "name": "rust", "version": "1.100.1" },
+      "error": { "type": "Http5xx", "message": "upstream timed out" },
+      "request": { "method": "POST", "route": "/v1/orders/{id}", "status": 502,
+                   "durationMs": 30012, "requestId": "4bf92f35" }
+    }
+  }, {
+    "id": "01920000-0000-7000-8000-000000000002",
+    "kind": "error",
+    "occurredAt": "2026-10-18T06:00:01Z",
+    "platform": "server",
+    "release": "1.4.0",
+    "environment": "production",
+    "payload": {
+      "service": { "name": "my-api" },
+      "error": { "type": "panic", "message": "index out of bounds", "stack": [
+        { "file": "src/orders.rs", "function": "my_api::orders::total", "line": 88, "inApp": true },
+        { "file": "tokio/src/runtime/task.rs", "function": "poll", "line": 12, "inApp": false }
+      ] }
     }
   }]
 }
 ```
+
+Request timing is sent as one summary per route per minute rather than one
+event per request: a `trace` named `http.server` whose `payload.data` is
+`{ "method", "route", "count", "errors5xx", "p50Ms", "p95Ms", "maxMs" }`.
+A backend App registered earlier with platform `javascript` keeps working; its
+events stay under that App.
+
+The Rust crate [`sentori`](../sdk/rust/README.md) implements this contract for
+`tracing`, panics and axum. Other runtimes can send the same events directly.
 
 Send this to `POST /v1/events:batch` with `Content-Type: application/json` and
 `Authorization: Bearer <ingest-token>`. Replace the sample ID for every new
@@ -758,7 +799,7 @@ on. Everything else rides in `payload`, stored as sent.
 | `id` | string (uuid-v7) | no | client-minted; the server mints one when absent |
 | `kind` | `error` \| `warn` \| `trace` \| `assert` \| `probe` | **yes** | the five kinds |
 | `occurredAt` | string (RFC 3339) | **yes** | when it happened, not when it was sent |
-| `platform` | `javascript` \| `ios` \| `android` \| `web` \| `weapp` | **yes** | a value this server does not know is stored as `unknown` rather than refused, so an SDK newer than its server still delivers |
+| `platform` | `javascript` \| `ios` \| `android` \| `web` \| `weapp` \| `server` | **yes** | a value this server does not know is stored as `unknown` rather than refused, so an SDK newer than its server still delivers |
 | `release` | string | no | `<name>@<version>+<build>`. Empty is accepted and costs you symbolication, regression anchoring and the release spread |
 | `environment` | string | no | free text; `production` / `staging` / whatever you deploy |
 | `name` | string | no | the `warn` / `trace` / `assert` name, or the `probe` ref. Part of the fingerprint for those kinds |
@@ -1003,7 +1044,7 @@ The dashboard API exposes `GET /admin/api/projects/{project_id}/apps` and
 an app with `POST /admin/api/projects/{project_id}/apps`, passing `platform`,
 `identifier`, `name`, and `kind`; duplicate project/platform/identifier returns 409.
 Metadata updates require an owner and `expectedVersion`; optional `name` and `repositoryUrl` strings can
-be cleared with an empty string. An optional `kind` update accepts `ios`, `android`, `webapi`, `webapp`, `weapp`, or `unknown`.
+be cleared with an empty string. An optional `kind` update accepts `ios`, `android`, `webapi`, `webapp`, `weapp`, `service`, or `unknown`.
 Kind describes the product role independently of its telemetry platform.
 Repository URLs must be HTTP(S) without embedded credentials, query or fragment.
 
@@ -1027,7 +1068,8 @@ pages, so pagination is not a snapshot export.
 
 ## Error grouping
 
-Within a project, environment and platform always split issue groups. For an
+Within a project, environment and platform always split issue groups, and for
+`server` events so does the service name. For an
 error the server hashes its type and the ordered `file:function` pairs of
 in-app frames. If none exist, it uses available function names from all frames.
 Only when that signature is empty does it use type plus message, replacing each

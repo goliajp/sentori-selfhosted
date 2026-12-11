@@ -12,11 +12,11 @@ import { DataTable, ErrorBanner, Select, TimeAgo } from '../components/ui';
 import { WorkbenchEmpty } from '../components/WorkbenchEmpty';
 import { TelemetryChart } from '../components/TelemetryChart';
 import { useT } from '../i18n';
-import { api, type AssertRow, type LaunchRow, type ProbeRow, type TraceRow } from '../lib/api';
+import { api, type AssertRow, type LaunchRow, type ProbeRow, type RouteRow, type TraceRow } from '../lib/api';
 import { useScopedAsyncData } from '../lib/useScopedAsyncData';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
 
-const tabs=['overview','launch','asserts','probes','traces'] as const;
+const tabs=['overview','launch','asserts','probes','traces','services'] as const;
 const duration=(value:number|null)=>value===null?'—':value>=10000?`${(value/1000).toFixed(1)} s`:`${Math.round(value)} ms`;
 
 export default function InstrumentsPage() {
@@ -93,7 +93,27 @@ function Instruments({projectId}:{projectId:string}) {
           {key:'usersCount',label:t('queue.users'),align:'right',render:row=>row.usersCount||'—'},
           {key:'lastSeen',label:t('instruments.colLastSeen'),render:row=><TimeAgo iso={row.lastSeen}/>},
         ]}/><p className="workbench-note">{t('workbench.traceWindow',{hours:String(hours)})}</p></Surface></>}
+        {tab==='services'&&<ServiceRoutes rows={data.routes??[]} hours={hours} projectId={projectId}/>}
       </div>}
     </Tabs>
   </div>;
+}
+
+function ServiceRoutes({rows,hours,projectId}:{rows:RouteRow[];hours:number;projectId:string}) {
+  const t=useT();
+  const slowest=[...rows].filter(row=>row.worstP95Ms!==null).sort((a,b)=>(b.worstP95Ms??0)-(a.worstP95Ms??0)).slice(0,12);
+  const label=(row:RouteRow)=>`${row.service} · ${row.method} ${row.route}`;
+  const issues=(row:RouteRow)=>({pathname:'/issues',search:new URLSearchParams({project:projectId,platform:'server',q:`${row.method} ${row.route}`}).toString()});
+  return <>
+    <TelemetryChart title={t('instruments.servicesChart')} description={t('instruments.colWorstP95')} labels={slowest.map(label)} series={[{key:'p95',label:'p95',values:slowest.map(row=>row.worstP95Ms)}]} unit="ms" kind="bar" empty={slowest.length===0}/>
+    <Surface title={t('instruments.services')} body={false}><DataTable<RouteRow> appearance="design" rows={rows} rowKey={row=>[row.service,row.method,row.route].join('\u0000')} empty={t('instruments.servicesEmpty')} columns={[
+      {key:'service',label:t('instruments.colService')},
+      {key:'route',label:t('instruments.colRoute'),render:row=><Link className="text-link" to={issues(row)}>{row.method} {row.route}</Link>},
+      {key:'requests',label:t('instruments.colRequests'),align:'right',render:row=>row.requests.toLocaleString()},
+      {key:'errors5xx',label:t('instruments.col5xx'),align:'right',render:row=>row.errors5xx.toLocaleString()},
+      {key:'worstP95Ms',label:t('instruments.colWorstP95'),align:'right',render:row=>duration(row.worstP95Ms)},
+      {key:'maxMs',label:t('instruments.colMax'),align:'right',render:row=>duration(row.maxMs)},
+      {key:'lastSeen',label:t('instruments.colLastSeen'),render:row=><TimeAgo iso={row.lastSeen}/>},
+    ]}/><p className="workbench-note">{t('instruments.servicesNote',{hours:String(hours)})}</p></Surface>
+  </>;
 }

@@ -452,6 +452,18 @@ export type TraceRow = {
   /** When we received it. `lastSeen` is the device's own clock. */
   lastReceivedAt?: string | null;
 };
+/** One route of a server-side service over the window, from per-minute summaries. */
+export type RouteRow = {
+  service: string;
+  method: string;
+  route: string;
+  requests: number;
+  errors5xx: number;
+  worstP95Ms: null | number;
+  maxMs: null | number;
+  minutes: number;
+  lastSeen: string;
+};
 export type LaunchRow = {
   release: string;
   samples: number;
@@ -468,6 +480,7 @@ export type InstrumentsPanel = {
   probes: ProbeRow[];
   traces: TraceRow[];
   launch?: LaunchRow[];
+  routes?: RouteRow[];
 };
 
 class ApiError extends Error {

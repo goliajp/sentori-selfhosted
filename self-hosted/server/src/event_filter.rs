@@ -27,7 +27,16 @@ impl EventFilter {
             )
         };
         if self.platform.as_deref().is_some_and(|p| {
-            !["ios", "android", "web", "weapp", "javascript", "unknown"].contains(&p)
+            ![
+                "ios",
+                "android",
+                "web",
+                "weapp",
+                "javascript",
+                "server",
+                "unknown",
+            ]
+            .contains(&p)
         }) {
             return Err(invalid("platform"));
         }

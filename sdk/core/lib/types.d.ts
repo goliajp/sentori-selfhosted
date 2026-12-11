@@ -1,5 +1,5 @@
 import type { SessionPing } from './session.js';
-export type Platform = 'android' | 'ios' | 'javascript' | 'weapp' | 'web';
+export type Platform = 'android' | 'ios' | 'javascript' | 'server' | 'weapp' | 'web';
 /** The five kinds. The union IS the concept model. */
 export type EventKind = 'assert' | 'error' | 'probe' | 'trace' | 'warn';
 /** One stack frame, symbolication-ready. */

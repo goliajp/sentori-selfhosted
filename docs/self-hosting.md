@@ -103,6 +103,7 @@ mounted file (`SENTORI_SMTP_PASS_FILE`, `SENTORI_DATABASE_URL_FILE`,
 | `SENTORI_ARTIFACT_KEEP_RELEASES` | `20` | Keep symbolication artifacts for the newest N releases per project. `0` disables. |
 | `SENTORI_EVENT_RETENTION_DAYS` | `90` | Delete raw events and their attachments after N days. `0` disables. |
 | `SENTORI_DB_MAX_CONNECTIONS` | sqlx default (`10`) | Max Postgres connections the server pool opens. Raise it if `/metrics` shows `sentori_db_pool_in_use` pinned near `sentori_db_pool_size`; make sure Postgres' own `max_connections` has the headroom first. A zero or non-numeric value is ignored with a warning rather than honoured — a pool of 0 hands out no connections and would read as a database outage. |
+| `SENTORI_SELF_REPORT_URL`, `SENTORI_SELF_REPORT_TOKEN` | *(empty)* | Report the server's own errors, panics and per-route request summaries to a Sentori project, as service `sentori-server`. Set both to turn it on; the target may be this instance. Requests carrying this token are never reported themselves, so a failure to store a report does not produce another. `SENTORI_SELF_REPORT_ENVIRONMENT` names the environment (default `production`). |
 | `RUST_LOG` | `info,sqlx=warn` | Log filter. |
 
 ### What retention does and does not delete

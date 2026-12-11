@@ -105,7 +105,7 @@ pub async fn create(
     if !valid_kind(&body.kind)
         || !matches!(
             body.platform.as_str(),
-            "ios" | "android" | "javascript" | "web" | "weapp" | "unknown"
+            "ios" | "android" | "javascript" | "web" | "weapp" | "server" | "unknown"
         )
         || identifier.is_empty()
         || identifier.len() > 200
@@ -260,6 +260,6 @@ pub async fn update(
 fn valid_kind(kind: &str) -> bool {
     matches!(
         kind,
-        "ios" | "android" | "webapi" | "webapp" | "weapp" | "unknown"
+        "ios" | "android" | "webapi" | "webapp" | "weapp" | "service" | "unknown"
     )
 }

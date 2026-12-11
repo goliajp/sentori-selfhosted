@@ -11,7 +11,7 @@ import { useShell } from '../App';
 import { ErrorBanner, Select, TimeAgo } from '../components/ui';
 import { useT } from '../i18n';
 import { api, ApiError, type Project, type ProjectApp, type ProjectHealth, isInstanceAdmin } from '../lib/api';
-import { platformLabel } from '../lib/platform-label';
+import { appBadgeLabel, appKindLabel, platformLabel } from '../lib/platform-label';
 import { releaseDisplayName } from '../lib/release-name';
 import { appDisplayName, isIdentifiedApp } from '../lib/app-name';
 import { formatApiError, useAsyncData } from '../lib/useAsyncData';
@@ -90,7 +90,7 @@ export default function ProjectsPage() {
         <div className="flex flex-wrap gap-x-6 gap-y-3 mt-5 text-sm tabular muted"><span>{t('projects.warnings24h')} · {row.health?.counts24h.warn ?? '—'}</span><span title={t('health.usersTitle')}>{t('projects.users24h')} · {row.health?.users24h ?? '—'}</span>{row.health && row.health.replay24h.eligible > 0 && <span>{t('health.replay')} · {row.health.replay24h.withScreens}/{row.health.replay24h.eligible}</span>}</div>
         {row.health?.backend && <div className="flex flex-wrap items-center gap-3 mt-4 text-sm muted" title={row.health.backend.url}><StatusLabel marker={<span className="h-2 w-2 rounded-full" style={{background: row.health.backend.lastOk === null ? 'var(--ui-muted)' : row.health.backend.lastOk ? 'var(--ui-success)' : 'var(--ui-danger)'}}/>}>{t('health.backend')}</StatusLabel>{row.health.backend.checks24h > 0 && <span>{((row.health.backend.ok24h / row.health.backend.checks24h) * 100).toFixed(1)}%</span>}{row.health.backend.lastLatencyMs !== null && <span>{row.health.backend.lastLatencyMs}ms</span>}</div>}
         <div className="project-app-list">{row.health?.apps?.filter(isIdentifiedApp).map(app => <div key={app.id} className="project-app" data-app-id={app.id}>
-          <div className="flex flex-wrap items-center justify-between gap-3"><strong className="break-all">{appDisplayName(app,t)}</strong><div className="project-app-actions"><Badge>{app.kind === 'webapi' ? 'Web API' : app.kind === 'webapp' ? 'Web App' : platformLabel(app.platform,t)}</Badge><Badge tone={app.lastEventAt || app.lastSessionAt ? 'success' : 'neutral'}>{t(app.lastEventAt || app.lastSessionAt ? 'projects.connected' : app.releaseCount ? 'apps.filesOnly' : 'projects.waiting')}</Badge>{owner && <Button small variant="ghost" onClick={() => setEditingApp(app)}>{t('apps.edit')}</Button>}</div></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><strong className="break-all">{appDisplayName(app,t)}</strong><div className="project-app-actions"><Badge>{appBadgeLabel(app,t)}</Badge><Badge tone={app.lastEventAt || app.lastSessionAt ? 'success' : 'neutral'}>{t(app.lastEventAt || app.lastSessionAt ? 'projects.connected' : app.releaseCount ? 'apps.filesOnly' : 'projects.waiting')}</Badge>{owner && <Button small variant="ghost" onClick={() => setEditingApp(app)}>{t('apps.edit')}</Button>}</div></div>
           {app.identitySource==='release' && <p className="text-xs subtle">{t('apps.inferredName')}</p>}
           <p className="text-sm muted">{t('projects.latestRelease')} · {app.latestRelease ? <Action className="text-link" onClick={() => setActiveProjectId(row.id,{pathname:'/releases',params:{app:app.id}})}>{releaseDisplayName({name:app.latestRelease.name,apps:[app]},t)}</Action> : '—'}</p>
           {app.repositoryUrl && <a className="text-link text-sm break-all" href={app.repositoryUrl} target="_blank" rel="noreferrer">{app.repositoryUrl}<ArrowUpRight size={14}/></a>}
@@ -149,8 +149,8 @@ function EditApp({app,onClose,onSaved}:{app:ProjectApp;onClose:()=>void;onSaved:
   }
   return <Dialog open onClose={()=>{if(!busy)onClose();}} title={t('apps.edit')} closeLabel={t('common.close')} footer={<Button type="submit" form={appForm} variant="primary" busy={busy}>{t('settings.save')}</Button>}>
     <form id={appForm} className="form-stack" onSubmit={save}>
-      <Badge>{app.kind === 'webapi' ? 'Web API' : app.kind === 'webapp' ? 'Web App' : platformLabel(app.platform,t)}</Badge>
-      <Field label={t('apps.kind')}><Select value={kind} onChange={event=>setKind(event.target.value)} disabled={busy}>{['ios','android','webapi','webapp','weapp','unknown'].map(value=><option key={value} value={value}>{value === 'webapi' ? 'Web API' : value === 'webapp' ? 'Web App' : platformLabel(value,t)}</option>)}</Select></Field>
+      <Badge>{appBadgeLabel(app,t)}</Badge>
+      <Field label={t('apps.kind')}><Select value={kind} onChange={event=>setKind(event.target.value)} disabled={busy}>{['ios','android','webapi','webapp','weapp','service','unknown'].map(value=><option key={value} value={value}>{appKindLabel(value,t)}</option>)}</Select></Field>
       <Field label={t('apps.name')}><Input maxLength={200} value={name} onChange={event=>setName(event.target.value)} disabled={busy} data-autofocus/></Field>
       <dl className="app-identity">
         <div><dt>{t('apps.nameSource')}</dt><dd>{t(app.identitySource==='configured'?'apps.sourceConfigured':app.identitySource==='reported'?'apps.sourceReported':app.identitySource==='release'?'apps.sourceRelease':'apps.sourceUnknown')}</dd></div>
@@ -168,7 +168,7 @@ function CreateApp({project,onClose,onSaved}:{project:Project;onClose:()=>void;o
   const [busy,setBusy]=useState(false), [failure,setFailure]=useState<string|null>(null);
   async function save(event:React.FormEvent) {
     event.preventDefault(); if(busy)return; setBusy(true);setFailure(null);
-    const platform=kind==='webapi'?'javascript':kind==='webapp'?'web':kind;
+    const platform=kind==='webapi'?'javascript':kind==='webapp'?'web':kind==='service'?'server':kind;
     try {await api.createApp(project.id,{name:name.trim(),identifier:identifier.trim(),kind,platform});onSaved();}
     catch(error){setFailure(formatApiError(error));}finally{setBusy(false);}
   }
@@ -176,7 +176,7 @@ function CreateApp({project,onClose,onSaved}:{project:Project;onClose:()=>void;o
     <form id={formId} className="form-stack" onSubmit={save}>
       <p>{project.name}</p>
       <Field label={t('apps.name')}><Input required maxLength={200} value={name} onChange={e=>setName(e.target.value)} disabled={busy} data-autofocus/></Field>
-      <Field label={t('apps.kind')}><Select value={kind} onChange={e=>setKind(e.target.value)} disabled={busy}>{['ios','android','webapi','webapp','weapp'].map(value=><option key={value} value={value}>{value==='webapi'?'Web API':value==='webapp'?'Web App':platformLabel(value,t)}</option>)}</Select></Field>
+      <Field label={t('apps.kind')}><Select value={kind} onChange={e=>setKind(e.target.value)} disabled={busy}>{['ios','android','webapi','webapp','weapp','service'].map(value=><option key={value} value={value}>{appKindLabel(value,t)}</option>)}</Select></Field>
       <Field label={t('apps.identifier')} hint={t('apps.identifierHint')}><Input required maxLength={200} value={identifier} onChange={e=>setIdentifier(e.target.value)} disabled={busy}/></Field>
       {failure && <ErrorBanner reason={failure}>{t('projects.actionFailed')}</ErrorBanner>}
     </form>

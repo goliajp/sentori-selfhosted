@@ -13,7 +13,7 @@
 
 [package]
 name = "sentori-server"
-version = "5.4.3"
+version = "5.5.0"
 edition = "2024"
 authors = ["GOLIA K.K. <takagi@golia.jp>"]
 license = "Apache-2.0 OR MIT"
@@ -43,6 +43,7 @@ real-dsym-tests = []
 [dependencies]
 sentori-request-origin = { path = "../../core/crates/request-origin" }
 sentori-snapshot = { path = "../snapshot" }
+sentori = { path = "../../sdk/rust" }
 # gzip-transparent artifact uploads: dSYMs for RN apps run hundreds
 # of MB raw but ~3:1 compressed; the CLI gzips, we inflate.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

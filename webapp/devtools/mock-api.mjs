@@ -727,6 +727,12 @@ const health = {
 };
 
 const instruments = {
+  routes: [
+    { service: 'madpush', method: 'POST', route: '/v1/push/{id}', requests: 182_400, errors5xx: 37, worstP95Ms: 412, maxMs: 3_020, minutes: 1_440, lastSeen: iso(40_000) },
+    { service: 'madpush', method: 'GET', route: '/v1/devices', requests: 96_210, errors5xx: 0, worstP95Ms: 38, maxMs: 210, minutes: 1_440, lastSeen: iso(40_000) },
+    // A route whose summaries never carried latency: shown as unknown, not 0.
+    { service: 'insight-push', method: 'GET', route: '/healthz', requests: 2_880, errors5xx: 0, worstP95Ms: null, maxMs: null, minutes: 1_440, lastSeen: iso(55_000) },
+  ],
   asserts: [
     {
       name: 'cart.total matched the server',

@@ -153,7 +153,10 @@ async fn store_sessions(state: &Arc<AppState>, ctx: &IngestContext, sessions: &[
             // of how it ended.
             "ok"
         };
-        let platform = if super::events::VALID_PLATFORMS.contains(&session.platform.as_str()) {
+        // Sessions come from client apps; a server reports none.
+        let platform = if session.platform != "server"
+            && super::events::VALID_PLATFORMS.contains(&session.platform.as_str())
+        {
             session.platform.as_str()
         } else {
             super::events::UNKNOWN_PLATFORM

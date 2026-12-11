@@ -57,6 +57,7 @@ mod notify_admin;
 mod project_transfers;
 mod projects;
 mod sdk;
+mod server_routes;
 mod sessions;
 mod system;
 mod task_signals;

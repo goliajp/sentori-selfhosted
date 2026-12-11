@@ -46,7 +46,7 @@ export function EventFilters({projectId, value, onChange}: {projectId:string; va
         {availableApps.map(app=><option key={app.id} value={app.id}>{appDisplayLabel(app,t)}</option>)}
       </Select></Field>
       <Field label={t('filters.platform')}><Select value={value.platform??''} onChange={e=>onChange({platform:e.target.value,appType:'',app:'',rel:'',release:''})}>
-        <option value="">{t('queue.all')}</option>{['ios','android','web','weapp','javascript','unknown'].map(platform=><option key={platform} value={platform}>{platformLabel(platform,t)}</option>)}
+        <option value="">{t('queue.all')}</option>{['ios','android','web','weapp','javascript','server','unknown'].map(platform=><option key={platform} value={platform}>{platformLabel(platform,t)}</option>)}
       </Select></Field>
       <Field label={t('inbox.envFilter')}><Input list={id+'-env'} value={value.environment??''} placeholder={t('queue.all')} maxLength={200} onChange={e=>onChange({env:e.target.value})}/></Field><datalist id={id+'-env'}>{facets.data?.environments.map(env=><option key={env} value={env}/>)}</datalist>
       <Field label={t('inbox.releaseFilter')}><ReleasePicker projectId={projectId} appId={value.appId} value={value.release??''} onChange={release=>onChange({rel:release,release:''})}/></Field>

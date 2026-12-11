@@ -1,0 +1,70 @@
+[workspace]
+
+[package]
+name = "sentori"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+authors = ["GOLIA K.K. <takagi@golia.jp>"]
+license = "Apache-2.0 OR MIT"
+description = "Report errors, panics and per-route request summaries from Rust services to a Sentori server."
+repository = "https://github.com/goliajp/sentori-selfhosted"
+readme = "README.md"
+keywords = ["error-reporting", "monitoring", "tracing", "axum", "panic"]
+categories = ["development-tools::debugging", "web-programming::http-server"]
+include = ["src/**", "examples/**", "Cargo.toml", "README.md", "BUDGETS.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[features]
+default = ["tracing", "tower", "panic"]
+# ERROR and WARN tracing events become Sentori events
+tracing = ["dep:tracing-core", "dep:tracing-subscriber"]
+# axum/tower middleware: per-route summaries and 5xx reports
+tower = ["dep:axum", "dep:http", "dep:pin-project-lite", "dep:tower-layer", "dep:tower-service"]
+# panic hook with a symbolized backtrace
+panic = ["dep:backtrace"]
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+serde_json = "1"
+time = { version = "0.3", default-features = false, features = ["std", "formatting"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+uuid = { version = "1", default-features = false, features = ["std", "v7"] }
+
+axum = { version = "0.8", default-features = false, features = ["matched-path"], optional = true }
+backtrace = { version = "0.3", optional = true }
+http = { version = "1", optional = true }
+pin-project-lite = { version = "0.2", optional = true }
+tower-layer = { version = "0.3", optional = true }
+tower-service = { version = "0.3", optional = true }
+tracing-core = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"], optional = true }
+
+[[example]]
+name = "service"
+required-features = ["tracing", "tower"]
+
+[[test]]
+name = "delivery"
+required-features = ["tracing", "tower", "panic"]
+
+[[test]]
+name = "perf_gate"
+required-features = ["tower"]
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "fmt", "std"] }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

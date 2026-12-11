@@ -115,6 +115,20 @@ pub async fn handle(
         );
     }
 
+    if wire.platform == "server"
+        && let Err(detail) = super::server_event::adopt(&mut wire.payload.clone())
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "ok": false,
+                "error": "invalid_payload",
+                "detail": detail,
+                "field": "payload.service.name",
+            })),
+        );
+    }
+
     // Ingest scrubs NUL bytes rather than refusing them, so the
     // validator must not report a body as unacceptable for carrying
     // one — but it must say the value will change, since a caller

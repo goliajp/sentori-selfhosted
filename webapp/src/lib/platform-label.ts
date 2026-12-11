@@ -43,5 +43,19 @@ export function platformLabel(platform: string | null | undefined, t: Translate)
   if (!key) return '—';
   if (key === 'unknown') return t('platform.unknown');
   if (key === 'weapp') return t('platform.weapp');
+  if (key === 'server') return t('platform.server');
   return NAMES[key] ?? platform;
+}
+
+// What an app's product role is called. `webapi`, `webapp` and `service` are
+// roles, not runtimes; the rest share the platform's name.
+export function appKindLabel(kind: string, t: Translate): string {
+  if (kind === 'webapi') return 'Web API';
+  if (kind === 'webapp') return 'Web App';
+  if (kind === 'service') return t('apps.kindService');
+  return platformLabel(kind, t);
+}
+
+export function appBadgeLabel(app: { kind?: string | null; platform: string }, t: Translate): string {
+  return app.kind === 'webapi' || app.kind === 'webapp' || app.kind === 'service' ? appKindLabel(app.kind, t) : platformLabel(app.platform, t);
 }
