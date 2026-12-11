@@ -84,6 +84,21 @@ jobs:
           image_id="$(docker image inspect --format '{{.Id}}' "sentori-candidate:$ARCH")"
           python3 self-hosted/tests/image_smoke.py --image "$image_id" --expected-version "$(cat VERSION)" --output "acceptance-$ARCH.json"
           echo "CANDIDATE_ID=$image_id" >> "$GITHUB_ENV"
+      - name: Run the previous release on the database this candidate migrated
+        if: matrix.arch == 'amd64'
+        run: |
+          version="$(cat VERSION)"
+          previous="$(git ls-remote --tags origin 'refs/tags/v*' | sed -n 's#.*refs/tags/v\([0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' |
+            python3 -c 'import sys; v=tuple(map(int, sys.argv[1].split("."))); t=[tuple(map(int, l.split("."))) for l in sys.stdin.read().split()]; print(".".join(map(str, max(x for x in t if x < v))))' "$version")"
+          docker pull "$IMAGE:$previous"
+          python3 self-hosted/tests/e2e/previous_release_compat.py --previous-image "$IMAGE:$previous" --previous-version "$previous" \
+            --candidate-image "$CANDIDATE_ID" --expected-version "$version" --output compat.json
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.arch == 'amd64'
+        with:
+          name: compat-amd64
+          path: compat.json
+          if-no-files-found: ignore
       - name: Publish the verified architecture by digest
         env:
           ARCH: ${{ matrix.arch }}

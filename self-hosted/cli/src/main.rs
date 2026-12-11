@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 mod commands;
+use commands::check;
 mod db;
 mod secret_env;
 
@@ -138,6 +139,12 @@ enum Cmd {
         #[arg(long)]
         blob_dir: Option<PathBuf>,
     },
+    /// Read-only: can this image serve the configured database? Exit 0 yes, 1 no.
+    Check {
+        /// Persistent blob directory; defaults to `SENTORI_ATTACHMENT_STORE=fs:...`.
+        #[arg(long)]
+        blob_dir: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -153,10 +160,10 @@ enum MfaCmd {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    if let Cmd::Healthcheck { blob_dir } = &cli.cmd {
-        return run_healthcheck(&cli, blob_dir.as_deref()).await;
-    }
+    let db = cli.db.as_deref();
     match &cli.cmd {
+        Cmd::Healthcheck { blob_dir } => return check::healthcheck(db, blob_dir.as_deref()).await,
+        Cmd::Check { blob_dir } => return check::check(db, blob_dir.as_deref()).await,
         Cmd::Keygen { out } => return commands::dump::keygen(out),
         Cmd::Verify { from, key_file } => {
             return commands::restore::verify(from, key_file, cli.quiet);
@@ -237,7 +244,7 @@ async fn main() -> anyhow::Result<()> {
             );
             sentori_snapshot::restore::resume(&pool, instance_id, generation, archive_id).await?;
         }
-        Cmd::Keygen { .. } | Cmd::Verify { .. } | Cmd::Healthcheck { .. } => {}
+        Cmd::Keygen { .. } | Cmd::Verify { .. } | Cmd::Healthcheck { .. } | Cmd::Check { .. } => {}
         Cmd::Export {
             out,
             tables,
@@ -252,36 +259,6 @@ async fn main() -> anyhow::Result<()> {
         } => commands::mfa::reset(&pool, &email, cli.quiet).await?,
     }
     Ok(())
-}
-
-async fn run_healthcheck(cli: &Cli, blob_dir: Option<&std::path::Path>) -> anyhow::Result<()> {
-    let db_url = (|| -> anyhow::Result<Option<String>> {
-        if let Some(url) = cli.db.clone().filter(|v| !v.trim().is_empty()) {
-            return Ok(Some(url));
-        }
-        if let Some(url) = secret_env::read("SENTORI_DATABASE_URL")? {
-            return Ok(Some(url));
-        }
-        secret_env::read("DATABASE_URL")
-    })()
-    .ok()
-    .flatten();
-    let pool = if let Some(url) = db_url {
-        tokio::time::timeout(std::time::Duration::from_secs(3), db::connect(&url))
-            .await
-            .ok()
-            .and_then(Result::ok)
-    } else {
-        None
-    };
-    let path = blob_dir.map(std::path::Path::to_path_buf).or_else(|| {
-        std::env::var("SENTORI_ATTACHMENT_STORE")
-            .ok()
-            .and_then(|v| v.strip_prefix("fs:").map(PathBuf::from))
-    });
-    let report = sentori_snapshot::healthcheck::inspect(pool.as_ref(), path.as_deref()).await;
-    println!("{}", serde_json::to_string_pretty(&report)?);
-    std::process::exit(report.exit_code());
 }
 
 fn required_database_url(cli: &Cli) -> anyhow::Result<String> {

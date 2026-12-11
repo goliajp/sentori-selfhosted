@@ -1,5 +1,10 @@
 # Sentori CHANGELOG
 
+## 5.4.3
+
+- Add `sentori-operator check`, a read-only check for upgrade tooling: it exits 0 when the image can serve the configured database (reachable, migrations compatible, blob directory readable) and 1 otherwise, and leaves backup age and recovery drills to `healthcheck`.
+- Ship `updater.yaml` next to the Compose file and in the Helm chart, declaring the readiness checks, migration command and pre-upgrade backup for service-updater. See [automatic upgrades](docs/self-hosting.md#automatic-upgrades).
+
 ## 5.4.2
 
 - Stop the server and the Cloud control plane on SIGTERM. In a container they run as PID 1 and ignored it, so `docker compose stop` and Kubernetes pod shutdown waited for the grace period and killed them. They now stop accepting connections and finish in-flight requests first.

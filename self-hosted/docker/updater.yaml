@@ -1,0 +1,27 @@
+# Upgrade declaration read by service-updater for this compose project.
+service: sentori
+compose:
+  services: [sentori]
+checks:
+  http:
+    - url: http://sentori:8080/readyz
+    # the API is up and still refuses a request without a token
+    - url: http://sentori:8080/api/project
+      status: 401
+  commands:
+    # read-only: this image can serve the database it is pointed at
+    - service: sentori
+      command: [sentori-operator, check]
+  start_timeout: 5m
+  window: 10m
+  interval: 30s
+backup:
+  postgres:
+    url_from: sentori:SENTORI_DATABASE_URL
+    image: postgres:18-alpine
+    migrations_table: _sqlx_migrations
+  volumes: ["sentori:/data/blobs"]
+  keep: 5
+migrate:
+  service: sentori
+  command: [migrate]

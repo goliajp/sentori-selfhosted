@@ -1,5 +1,6 @@
 //! `sentorictl` subcommand impls.
 
+pub mod check;
 pub mod dump;
 pub mod export;
 pub mod import;
