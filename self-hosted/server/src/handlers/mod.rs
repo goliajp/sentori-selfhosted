@@ -54,6 +54,7 @@ mod jobs;
 mod metrics_prom;
 mod monitors;
 mod notify_admin;
+mod panic_response;
 mod project_transfers;
 mod projects;
 mod sdk;
@@ -191,6 +192,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             post(sdk::events_attachments::handle),
         )
         .route("/v1/deploys", post(sdk::deploys::handle))
+        .route("/v1/heartbeat/{monitor_id}", post(sdk::heartbeat::handle))
         .route(
             "/v1/releases/{release}/artifacts",
             // Sourcemaps/dSYMs run tens of MB; axum's 2 MB default
@@ -748,24 +750,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         //
         // The panic is still a bug and still logged. This only decides
         // whether the caller can read what happened.
-        .layer(CatchPanicLayer::custom(panic_as_500))
-}
-
-/// Turn a caught panic into a 500 the caller can branch on, and a log
-/// line whoever runs this can find.
-#[allow(clippy::needless_pass_by_value)] // the layer's callback signature
-fn panic_as_500(err: Box<dyn std::any::Any + Send + 'static>) -> axum::response::Response {
-    let detail = err
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| err.downcast_ref::<&str>().copied())
-        .unwrap_or("panic");
-    tracing::error!(panic = detail, "handler panicked — returning 500");
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": "internal" })),
-    )
-        .into_response()
+        .layer(CatchPanicLayer::custom(panic_response::panic_as_500))
 }
 
 /// Path prefixes that belong to the HTTP API, not to the SPA.

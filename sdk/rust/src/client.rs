@@ -17,6 +17,8 @@ pub struct Client(pub(crate) Option<Arc<Shared>>);
 pub(crate) struct Shared {
     pub(crate) opts: Options,
     pub(crate) endpoint: String,
+    /// `{ingest_url}/v1/heartbeat/`, followed by a monitor id
+    pub(crate) heartbeat_endpoint: String,
     state: Mutex<State>,
     /// wakes the sender thread
     pub(crate) wake: Condvar,
@@ -36,7 +38,12 @@ pub(crate) struct State {
     pub(crate) flush_requested: u64,
     pub(crate) flushed: u64,
     pub(crate) flushed_ok: bool,
+    /// one-shot check-ins waiting for the delivery thread
+    pub(crate) beats: VecDeque<String>,
 }
+
+/// Pending one-shot check-ins kept at most; older ones are dropped.
+const MAX_BEATS: usize = 32;
 
 impl Shared {
     // a panic while the lock was held must not silence the client for good
@@ -88,6 +95,7 @@ impl Client {
         }
         let shared = Arc::new(Shared {
             endpoint: format!("{url}/v1/events:batch"),
+            heartbeat_endpoint: format!("{url}/v1/heartbeat/"),
             opts,
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
@@ -102,6 +110,20 @@ impl Client {
             return Self(None);
         }
         Self(Some(shared))
+    }
+
+    /// Queue one check-in to the heartbeat monitor `monitor_id`, for example
+    /// when a scheduled job finishes. Never blocks; [`flush`](Self::flush)
+    /// waits until it is sent.
+    pub fn heartbeat(&self, monitor_id: &str) {
+        let Some(shared) = &self.0 else { return };
+        let mut st = shared.lock();
+        if st.beats.len() >= MAX_BEATS {
+            st.beats.pop_front();
+        }
+        st.beats.push_back(monitor_id.to_owned());
+        drop(st);
+        shared.wake.notify_one();
     }
 
     /// Whether events are sent anywhere.

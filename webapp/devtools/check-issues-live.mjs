@@ -157,10 +157,11 @@ await withLiveBrowsers('issues',async({engine,browser,context,page,origin,out,pa
   await page.getByRole('button',{name:'Resolve',exact:true}).click();await page.getByRole('alert').filter({hasText:'1 of 2'}).waitFor();
   assert.equal((await call('/admin/api/issues/'+chosen[0])).status,'resolved');assert.equal((await call('/admin/api/issues/'+chosen[1])).status,'open');
   await page.unroute(`**/admin/api/issues/${chosen[1]}/resolve`);
-  // Project switches hide old rows before the delayed new response arrives.
-  await page.route(`**/admin/api/issues?*`,async route=>{const parsed=new URL(route.request().url());if(parsed.searchParams.get('project_id')===second.id)await new Promise(resolve=>setTimeout(resolve,500));await route.continue();});
+  // Project switches hide old rows while the new project's response is still held back.
+  let releaseSecond;const secondHeld=new Promise(resolve=>{releaseSecond=resolve;});
+  await page.route(`**/admin/api/issues?*`,async route=>{const parsed=new URL(route.request().url());if(parsed.searchParams.get('project_id')===second.id)await secondHeld;await route.continue();});
   await page.evaluate(next=>{history.pushState({},'',next);dispatchEvent(new PopStateEvent('popstate'));},`/issues?project=${second.id}`);
-  await page.waitForTimeout(100);assert.equal(await page.locator('.workbench-document[data-active=true] [data-issue-id]').count(),0);await page.locator('.workbench-document[data-active=true] [data-issue-id]').waitFor();assert.equal(await page.locator('.workbench-document[data-active=true] [data-issue-id]').count(),1);
+  await page.waitForFunction(()=>document.querySelectorAll('.workbench-document[data-active=true] [data-issue-id]').length===0);releaseSecond();await page.locator('.workbench-document[data-active=true] [data-issue-id]').waitFor();assert.equal(await page.locator('.workbench-document[data-active=true] [data-issue-id]').count(),1);
   await page.unroute(`**/admin/api/issues?*`);
   await visit(detail);await page.locator('[data-event-id]').waitFor();
   await page.getByLabel('Assignee',{exact:true}).selectOption(member.id);await page.waitForFunction(()=>![...document.querySelectorAll('select')].find(el=>el.closest('.field')?.textContent.includes('Assignee'))?.disabled);

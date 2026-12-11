@@ -18,6 +18,8 @@ def run(*,base,owner,sql,password,client,request):
             if index==1:
                 event=str(uuid.uuid4())
                 sql(f"INSERT INTO monitor_events(id,monitor_id,incident_id,kind) VALUES('{event}','{id}','{incident}','monitor.down'); INSERT INTO inbox_items(id,user_id,project_id,monitor_id,monitor_event_id,category,title,body) VALUES(gen_random_uuid(),'{owner_id}','{project}','{id}','{event}','monitor','Release readiness','down');")
+        beat=str(uuid.uuid4())
+        request(owner,base,path+'/monitors/commands','POST',dict(action='save',commandId=str(uuid.uuid4()),id=beat,expectedVersion=0,configuration=dict(name='Nightly backup heartbeat',kind='heartbeat',intervalSeconds=86400,failureThreshold=1,enabled=True,heartbeatGraceSeconds=3600)))
         configs={'webhook':dict(endpoint='https://hooks.example.com/private-browser-key',token='browser-signing-secret'),'github':dict(repository='fixture/browser',token='browser-github-secret'),'jira':dict(endpoint='https://fixture.atlassian.net/',email='bot@example.test',token='browser-jira-secret',projectKey='ENG',issueTypeId='10001'),'email':dict(recipient='team@example.test')}
         integrations={}
         for kind,settings in configs.items():

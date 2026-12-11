@@ -65,14 +65,13 @@ fn per_request(router: &mut Router, n: u32) -> (Duration, u64) {
 
 #[test]
 fn the_layer_adds_no_allocation_and_stays_within_budget() {
-    let client = sentori::init(sentori::Options {
-        // nothing listens here; delivery fails in the background, off this thread
-        ingest_url: Some("http://127.0.0.1:9".into()),
-        token: Some("st_perf".into()),
-        service: "perf".into(),
-        panic_hook: false,
-        ..Default::default()
-    });
+    let mut opts = sentori::Options::default();
+    // nothing listens here; delivery fails in the background, off this thread
+    opts.ingest_url = Some("http://127.0.0.1:9".into());
+    opts.token = Some("st_perf".into());
+    opts.service = "perf".into();
+    opts.panic_hook = false;
+    let client = sentori::init(opts);
     assert!(client.is_enabled());
     let app = || Router::new().route("/v1/items/{id}", get(|| async { "ok" }));
     let mut plain = app().layer(tower::layer::util::Identity::new());

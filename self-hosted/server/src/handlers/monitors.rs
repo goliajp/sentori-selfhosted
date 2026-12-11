@@ -16,7 +16,7 @@ type Error = (StatusCode, Json<Value>);
 fn error(status: StatusCode, code: &str) -> Error {
     (status, Json(json!({"error":code})))
 }
-const FIELDS: &str = "jsonb_build_object('id',m.id,'projectId',m.project_id,'name',m.name,'url',m.url,'intervalSeconds',m.interval_seconds,'timeoutSeconds',m.timeout_seconds,'expectedStatus',m.expected_status,'failureThreshold',m.failure_threshold,'enabled',m.enabled,'version',m.version,'status',m.status,'incidentOpen',m.incident_id IS NOT NULL,'nextCheckAt',m.next_check_at)";
+const FIELDS: &str = "jsonb_build_object('id',m.id,'projectId',m.project_id,'name',m.name,'url',m.url,'intervalSeconds',m.interval_seconds,'timeoutSeconds',m.timeout_seconds,'expectedStatus',m.expected_status,'failureThreshold',m.failure_threshold,'enabled',m.enabled,'version',m.version,'status',m.status,'incidentOpen',m.incident_id IS NOT NULL,'nextCheckAt',CASE WHEN m.kind='http' THEN m.next_check_at END,'kind',m.kind,'heartbeatGraceSeconds',m.heartbeat_grace_seconds,'heartbeatDueAt',m.heartbeat_due_at,'lastCheckinAt',m.last_checkin_at)";
 
 pub async fn list(
     State(state): State<Arc<AppState>>,
@@ -61,16 +61,46 @@ pub async fn history(
     ))
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    #[default]
+    Http,
+    Heartbeat,
+}
+impl Kind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Heartbeat => "heartbeat",
+        }
+    }
+}
+const fn default_timeout() -> i32 {
+    10
+}
+const fn default_status() -> i32 {
+    200
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Configuration {
     name: String,
+    #[serde(default)]
+    kind: Kind,
+    /// Empty for a heartbeat monitor, which is not probed.
+    #[serde(default)]
     url: String,
     interval_seconds: i32,
+    #[serde(default = "default_timeout")]
     timeout_seconds: i32,
+    #[serde(default = "default_status")]
     expected_status: i32,
     failure_threshold: i32,
     enabled: bool,
+    /// How late a check-in may arrive after the interval; heartbeat only.
+    #[serde(default)]
+    heartbeat_grace_seconds: Option<i32>,
 }
 impl Configuration {
     fn validate(&self) -> Result<(), Error> {
@@ -84,8 +114,24 @@ impl Configuration {
         {
             return Err(error(StatusCode::BAD_REQUEST, "invalid_monitor"));
         }
-        crate::public_http::parse(&self.url)
-            .map_err(|code| error(StatusCode::BAD_REQUEST, code))?;
+        match self.kind {
+            Kind::Http => {
+                if self.heartbeat_grace_seconds.is_some() {
+                    return Err(error(StatusCode::BAD_REQUEST, "invalid_monitor"));
+                }
+                crate::public_http::parse_with(&self.url, crate::monitor_targets::monitors())
+                    .map_err(|code| error(StatusCode::BAD_REQUEST, code))?;
+            }
+            Kind::Heartbeat => {
+                if !self.url.is_empty()
+                    || !self
+                        .heartbeat_grace_seconds
+                        .is_none_or(|g| (0..=86400).contains(&g))
+                {
+                    return Err(error(StatusCode::BAD_REQUEST, "invalid_monitor"));
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -183,7 +229,8 @@ async fn apply(
     body: &MonitorCommand,
 ) -> Result<(), Error> {
     if body.action == Action::Check {
-        let result = sqlx::query("UPDATE monitors SET next_check_at=LEAST(next_check_at,now()) WHERE id=$1 AND project_id=$2 AND enabled AND deleted_at IS NULL")
+        // A heartbeat monitor has nothing to probe; its next_check_at must stay 'infinity'.
+        let result = sqlx::query("UPDATE monitors SET next_check_at=LEAST(next_check_at,now()) WHERE id=$1 AND project_id=$2 AND enabled AND deleted_at IS NULL AND kind='http'")
             .bind(body.id).bind(project).execute(&mut **tx).await.map_err(database_error)?;
         if result.rows_affected() != 1 {
             return Err(error(StatusCode::CONFLICT, "monitor_disabled"));
@@ -193,8 +240,9 @@ async fn apply(
     if let Some(c) = &body.configuration {
         // The project lock serializes the capacity and command checks; a globally reused ID
         // cannot overwrite a configuration in another project.
-        let result=sqlx::query("INSERT INTO monitors(id,project_id,name,url,interval_seconds,timeout_seconds,expected_status,failure_threshold,enabled,generation) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,generation FROM instance_settings WHERE singleton ON CONFLICT(id) DO UPDATE SET name=$3,url=$4,interval_seconds=$5,timeout_seconds=$6,expected_status=$7,failure_threshold=$8,enabled=$9,generation=EXCLUDED.generation,version=monitors.version+1,status='unknown',consecutive_failures=0,incident_id=NULL,lease_owner=NULL,lease_until=NULL,next_check_at=now(),updated_at=now() WHERE monitors.project_id=$2 AND monitors.version=$10 AND monitors.deleted_at IS NULL")
-            .bind(body.id).bind(project).bind(c.name.trim()).bind(&c.url).bind(c.interval_seconds).bind(c.timeout_seconds).bind(c.expected_status).bind(c.failure_threshold).bind(c.enabled).bind(body.expected_version).execute(&mut **tx).await.map_err(database_error)?;
+        // A heartbeat monitor keeps next_check_at 'infinity' so an older server never probes it.
+        let result=sqlx::query("INSERT INTO monitors(id,project_id,name,url,interval_seconds,timeout_seconds,expected_status,failure_threshold,enabled,generation,kind,heartbeat_grace_seconds,next_check_at,heartbeat_due_at) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,generation,$11,$12,CASE WHEN $11='heartbeat' THEN 'infinity'::timestamptz ELSE now() END,CASE WHEN $11='heartbeat' THEN now()+($5+COALESCE($12,0))*interval '1 second' END FROM instance_settings WHERE singleton ON CONFLICT(id) DO UPDATE SET name=$3,url=$4,interval_seconds=$5,timeout_seconds=$6,expected_status=$7,failure_threshold=$8,enabled=$9,generation=EXCLUDED.generation,kind=$11,heartbeat_grace_seconds=$12,version=monitors.version+1,status='unknown',consecutive_failures=0,incident_id=NULL,lease_owner=NULL,lease_until=NULL,next_check_at=EXCLUDED.next_check_at,heartbeat_due_at=EXCLUDED.heartbeat_due_at,updated_at=now() WHERE monitors.project_id=$2 AND monitors.version=$10 AND monitors.deleted_at IS NULL")
+            .bind(body.id).bind(project).bind(c.name.trim()).bind(&c.url).bind(c.interval_seconds).bind(c.timeout_seconds).bind(c.expected_status).bind(c.failure_threshold).bind(c.enabled).bind(body.expected_version).bind(c.kind.as_str()).bind(c.heartbeat_grace_seconds).execute(&mut **tx).await.map_err(database_error)?;
         if result.rows_affected() != 1 {
             return Err(error(StatusCode::CONFLICT, "monitor_changed"));
         }

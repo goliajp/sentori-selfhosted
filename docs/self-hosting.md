@@ -103,6 +103,7 @@ mounted file (`SENTORI_SMTP_PASS_FILE`, `SENTORI_DATABASE_URL_FILE`,
 | `SENTORI_ARTIFACT_KEEP_RELEASES` | `20` | Keep symbolication artifacts for the newest N releases per project. `0` disables. |
 | `SENTORI_EVENT_RETENTION_DAYS` | `90` | Delete raw events and their attachments after N days. `0` disables. |
 | `SENTORI_DB_MAX_CONNECTIONS` | sqlx default (`10`) | Max Postgres connections the server pool opens. Raise it if `/metrics` shows `sentori_db_pool_in_use` pinned near `sentori_db_pool_size`; make sure Postgres' own `max_connections` has the headroom first. A zero or non-numeric value is ignored with a warning rather than honoured — a pool of 0 hands out no connections and would read as a database outage. |
+| `SENTORI_MONITOR_PRIVATE_TARGETS` | *(empty)* | CIDRs and hostnames that HTTP monitors may reach although they are private. See [private targets](#private-targets). |
 | `SENTORI_SELF_REPORT_URL`, `SENTORI_SELF_REPORT_TOKEN` | *(empty)* | Report the server's own errors, panics and per-route request summaries to a Sentori project, as service `sentori-server`. Set both to turn it on; the target may be this instance. Requests carrying this token are never reported themselves, so a failure to store a report does not produce another. `SENTORI_SELF_REPORT_ENVIRONMENT` names the environment (default `production`). |
 | `RUST_LOG` | `info,sqlx=warn` | Log filter. |
 
@@ -621,7 +622,7 @@ delivery, and current access is checked again when reading old notifications.
 
 ## HTTP monitors and outbound integrations
 
-The Status page configures public HTTP health checks and shows incident history,
+The Status page configures HTTP health checks and heartbeat monitors and shows incident history,
 the latest 60 samples and availability over the last 30 days for the current
 configuration. Checks run every 60 seconds to 24 hours, with a 1–30 second timeout
 and a configurable 1–10 consecutive-failure threshold. One successful check
@@ -633,7 +634,69 @@ are supported. Each DNS answer and redirect is checked; requests pin validated I
 and ignore proxy environment variables. Private networks and metadata endpoints
 are blocked. Checks follow at most three redirects, reject HTTPS downgrades, and
 read at most 64 KiB. Existing SDK `backendHealthUrl` checks use these rules too.
-Internal-network monitoring agents are not yet available.
+
+### Heartbeat monitors
+
+A heartbeat monitor watches something the server cannot or should not call: a
+service on another network, or a scheduled job such as a backup. Create it on the
+Status page with the expected interval and a grace period (how late a check-in may
+be); the service then posts [`POST /v1/heartbeat/{monitorId}`](protocol.md#post-v1heartbeatmonitorid)
+with a project token every interval. A window that passes without a check-in is a
+failed check (`missed_heartbeat`), and the failure threshold applies as for HTTP
+checks. The next check-in recovers the monitor.
+
+### Readiness bodies
+
+When a check gets an unexpected status and the body is JSON with a `checks` object,
+the sample names the failed dependencies, for example `dependency:postgres,queue`
+for:
+
+```json
+{"status": "fail", "checks": {"postgres": {"status": "down"}, "queue": "fail", "redis": "ok"}}
+```
+
+A dependency counts as healthy when its value is `true`, `"ok"`, `"pass"` or `"up"`,
+or an object whose `status` is one of those. Serve process liveness on `/healthz` and
+readiness (database, queues, upstreams) on `/readyz`, and point the monitor at
+`/readyz`.
+
+### Outages as issues
+
+A monitor going down also opens an issue in its project, of type `MonitorDown`
+under the service `sentori-monitors`, so it appears in the issue list and the
+issue feed next to errors. Recovery resolves the issue; the next outage reopens it
+as a regression. Notifications for the monitor itself (inbox, integrations) are
+unchanged.
+
+### Private targets
+
+Services on the same host or Docker network (for example a backend listening on
+`127.0.0.1` inside its own container, reachable from Sentori as
+`http://my-api:8080/readyz` on a shared network) are blocked unless the operator
+lists them in `SENTORI_MONITOR_PRIVATE_TARGETS`: a comma-separated list of CIDRs
+and hostnames, for example `172.16.0.0/12,my-api`.
+
+- A URL whose IP is inside a listed CIDR, or whose hostname is listed, may use any
+  port. Every other target keeps the public-only rules above.
+- A listed hostname may resolve to private addresses. An unlisted hostname must
+  resolve to public addresses or to addresses inside a listed CIDR.
+- Link-local addresses (including cloud metadata at `169.254.169.254`), `0.0.0.0/8`,
+  multicast and broadcast stay blocked whatever the list says. Listing one of them
+  stops the server at boot, as does a malformed entry.
+- Only monitors use the list. Webhooks, integrations, Web push and SDK
+  `backendHealthUrl` checks remain public-only.
+- Cloud mode refuses to start with the list set.
+
+In Compose, attach Sentori to the watched service's network:
+
+```yaml
+services:
+  server:
+    networks: [default, my-api]
+networks:
+  my-api:
+    external: true
+```
 
 The Integrations page supports email via the configured SMTP server, signed
 HTTPS webhooks, GitHub issue creation and Jira Cloud issue creation. An instance

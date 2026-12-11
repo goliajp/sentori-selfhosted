@@ -183,7 +183,7 @@ fn project_filter(table: &str) -> Option<&'static str> {
             Some("t.release_id IN (SELECT id FROM releases WHERE project_id = $1)")
         }
         "task_events" => Some("t.task_id IN (SELECT id FROM tasks WHERE project_id = $1)"),
-        "monitor_samples" | "monitor_events" => {
+        "monitor_samples" | "monitor_checkins" | "monitor_events" => {
             Some("t.monitor_id IN (SELECT id FROM monitors WHERE project_id = $1)")
         }
         "push_delivery_logs" => {

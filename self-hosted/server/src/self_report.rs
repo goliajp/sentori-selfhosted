@@ -20,19 +20,19 @@ pub fn init() -> sentori::Client {
     if let Some(t) = &token {
         let _ = OWN_TOKEN.set(t.clone());
     }
-    sentori::init(sentori::Options {
-        ingest_url: var("SENTORI_SELF_REPORT_URL"),
-        token,
-        service: "sentori-server".into(),
-        release: env!("CARGO_PKG_VERSION").into(),
-        environment: var("SENTORI_SELF_REPORT_ENVIRONMENT").unwrap_or_else(|| "production".into()),
-        // a server reporting on itself keeps less in memory than a service would
-        queue_capacity: 200,
-        // ingest logs a warning per rejected event; only errors are worth a report
-        min_level: sentori::Level::Error,
-        in_app_prefixes: vec!["sentori_".into()],
-        ..Default::default()
-    })
+    let mut opts = sentori::Options::default();
+    opts.ingest_url = var("SENTORI_SELF_REPORT_URL");
+    opts.token = token;
+    opts.service = "sentori-server".into();
+    opts.release = env!("CARGO_PKG_VERSION").into();
+    opts.environment =
+        var("SENTORI_SELF_REPORT_ENVIRONMENT").unwrap_or_else(|| "production".into());
+    // a server reporting on itself keeps less in memory than a service would
+    opts.queue_capacity = 200;
+    // ingest logs a warning per rejected event; only errors are worth a report
+    opts.min_level = sentori::Level::Error;
+    opts.in_app_prefixes = vec!["sentori_".into()];
+    sentori::init(opts)
 }
 
 /// Suppress reporting for requests that carry the report token.
