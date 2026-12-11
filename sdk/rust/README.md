@@ -5,7 +5,7 @@ Report errors, panics and per-route request summaries from a Rust service to a
 
 ```toml
 [dependencies]
-sentori = "0.1"
+sentori = "0.2"
 ```
 
 ```rust,no_run
@@ -44,9 +44,18 @@ package name and version, then reads these environment variables:
 | `SENTORI_RELEASE` | release (default: package version) |
 | `SENTORI_ENVIRONMENT` | environment (default: `production`) |
 | `SENTORI_INSTANCE` | host, pod or container (default: the hostname) |
+| `SENTORI_HEARTBEAT_MONITOR` | id of a heartbeat monitor to check in to |
+| `SENTORI_HEARTBEAT_INTERVAL_SECONDS` | time between check-ins (default: 60) |
 
 Without an ingest URL and a token, every call is a no-op and no thread is
-started. Every field can also be set in code on `sentori::Options`.
+started. Every field can also be set in code: start from `options!()`,
+`Options::from_env` or `Options::default()` and assign the fields you need.
+
+```rust,no_run
+let mut opts = sentori::options!();
+opts.min_level = sentori::Level::Error;
+let sentori = sentori::init(opts);
+```
 
 Each service becomes one app of the Sentori project, so several services can
 share a project and token; their errors never share an issue.
@@ -71,6 +80,13 @@ share a project and token; their errors never share an issue.
   route template, duration and request id (`x-request-id` if the request has
   one, otherwise a generated id). Query strings, headers and bodies are never
   sent, and the layer never changes a response.
+- **heartbeats**: with `SENTORI_HEARTBEAT_MONITOR` set (or
+  `Options::heartbeat`), the background thread checks in to that heartbeat
+  monitor right after start and then once per interval (at least 10 seconds),
+  so the Status page marks the service down when the process stops or hangs.
+  A scheduled job calls `Client::heartbeat(monitor_id)` when it finishes,
+  then `flush` before exiting. Create the monitor on the Status page and keep
+  the interval at or below the monitor's own.
 - `Client::capture_error` and `Client::capture_message` for anything else.
 
 ## Cost

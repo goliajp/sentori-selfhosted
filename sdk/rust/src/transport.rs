@@ -30,6 +30,7 @@ enum Due {
     Batch,
     Flush(u64),
     Minute,
+    Beat,
 }
 
 fn run(s: &Shared) {
@@ -39,8 +40,11 @@ fn run(s: &Shared) {
         .build()
         .into();
     let mut next_minute = Instant::now() + MINUTE;
+    let periodic = s.opts.heartbeat.clone();
+    let mut next_beat = periodic.as_ref().map(|_| Instant::now());
+    let mut unknown = std::collections::HashSet::new();
     loop {
-        let due = wait(s, next_minute);
+        let due = wait(s, next_minute, next_beat);
         let mut ok = true;
         match due {
             Due::Minute => {
@@ -48,8 +52,18 @@ fn run(s: &Shared) {
                 drain_routes(s);
             }
             Due::Flush(_) => drain_routes(s),
-            Due::Batch => {}
+            Due::Batch | Due::Beat => {}
         }
+        if let (Some(at), Some(beat)) = (next_beat, &periodic)
+            && Instant::now() >= at
+        {
+            next_beat = Some(Instant::now() + beat.interval.max(crate::options::MIN_HEARTBEAT));
+            let mut st = s.lock();
+            if !st.beats.contains(&beat.monitor_id) {
+                st.beats.push_back(beat.monitor_id.clone());
+            }
+        }
+        ok &= send_beats(s, &agent, &mut unknown);
         loop {
             let batch = take(s);
             if batch.is_empty() && !matches!(due, Due::Flush(_)) {
@@ -66,7 +80,7 @@ fn run(s: &Shared) {
     }
 }
 
-fn wait(s: &Shared, next_minute: Instant) -> Due {
+fn wait(s: &Shared, next_minute: Instant, next_beat: Option<Instant>) -> Due {
     let mut st = s.lock();
     loop {
         if st.flush_requested > st.flushed {
@@ -76,11 +90,17 @@ fn wait(s: &Shared, next_minute: Instant) -> Due {
         if now >= next_minute {
             return Due::Minute;
         }
+        if !st.beats.is_empty() || next_beat.is_some_and(|t| now >= t) {
+            return Due::Beat;
+        }
         let batch_due = st.oldest.map(|t| t + s.opts.batch_interval);
         if st.queue.len() >= s.opts.batch_size || batch_due.is_some_and(|t| now >= t) {
             return Due::Batch;
         }
-        let until = batch_due.map_or(next_minute, |t| t.min(next_minute));
+        let until = [batch_due, next_beat]
+            .into_iter()
+            .flatten()
+            .fold(next_minute, Instant::min);
         st = s
             .wake
             .wait_timeout(st, until - now)
@@ -150,6 +170,49 @@ fn deliver(s: &Shared, agent: &ureq::Agent, events: &[Value]) -> bool {
         std::thread::sleep(backoff);
         backoff = (backoff * 2).min(Duration::from_secs(16));
     }
+}
+
+/// Send the queued check-ins; `false` when one was given up on. A monitor the
+/// server does not know is reported once and not retried.
+fn send_beats(
+    s: &Shared,
+    agent: &ureq::Agent,
+    unknown: &mut std::collections::HashSet<String>,
+) -> bool {
+    let beats: Vec<String> = s.lock().beats.drain(..).collect();
+    let token = s.opts.token.as_deref().unwrap_or_default();
+    let mut ok = true;
+    for id in beats {
+        let url = format!("{}{id}", s.heartbeat_endpoint);
+        let started = Instant::now();
+        let mut backoff = Duration::from_secs(1);
+        loop {
+            let sent = agent
+                .post(&url)
+                .header("authorization", &format!("Bearer {token}"))
+                .send_empty();
+            let retry = match sent {
+                Ok(r) if r.status().is_success() => break,
+                Ok(r) if r.status() == 404 => {
+                    if unknown.insert(id.clone()) {
+                        eprintln!(
+                            "sentori: heartbeat monitor {id:?} does not exist in this project"
+                        );
+                    }
+                    break;
+                }
+                Ok(r) => r.status() == 429 || r.status().is_server_error(),
+                Err(_) => true,
+            };
+            if !retry || started.elapsed() + backoff > GIVE_UP_AFTER {
+                ok = false;
+                break;
+            }
+            std::thread::sleep(backoff);
+            backoff = (backoff * 2).min(Duration::from_secs(16));
+        }
+    }
+    ok
 }
 
 fn gzip(body: &Value) -> Option<Vec<u8>> {

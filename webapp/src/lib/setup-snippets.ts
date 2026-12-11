@@ -27,3 +27,8 @@ export function setupSnippets(platform: SetupPlatform, token: string, origin: st
     test: `sentori.context({ sentoriSetup: ${values.check} })\nsentori.error(new Error('Sentori connection check'))\nsentori.context({ sentoriSetup: null })`,
   };
 }
+
+/** The check-in a heartbeat monitor expects every interval. */
+export function heartbeatCurl(url: string): string {
+  return `curl -fsS -X POST -H "Authorization: Bearer $SENTORI_TOKEN" ${url}`;
+}

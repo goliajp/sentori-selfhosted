@@ -16,6 +16,7 @@ pub mod events;
 pub mod events_attachments;
 pub mod events_batch;
 pub mod events_validate;
+pub mod heartbeat;
 pub mod push;
 pub mod server_event;
 

@@ -35,7 +35,7 @@ pub mod tracing;
 use std::sync::OnceLock;
 
 pub use client::Client;
-pub use options::{Level, Options};
+pub use options::{Heartbeat, Level, Options};
 
 static GLOBAL: OnceLock<Client> = OnceLock::new();
 

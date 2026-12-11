@@ -90,15 +90,14 @@ impl std::error::Error for Broken {}
 #[tokio::test(flavor = "multi_thread")]
 async fn everything_captured_reaches_the_server() {
     let (url, got) = serve(1);
-    let client = sentori::init(sentori::Options {
-        ingest_url: Some(url),
-        token: Some("st_test".into()),
-        service: "orders-api".into(),
-        release: "1.2.3".into(),
-        batch_interval: Duration::from_millis(200),
-        in_app_prefixes: vec!["delivery::".into()],
-        ..Default::default()
-    });
+    let mut opts = sentori::Options::default();
+    opts.ingest_url = Some(url);
+    opts.token = Some("st_test".into());
+    opts.service = "orders-api".into();
+    opts.release = "1.2.3".into();
+    opts.batch_interval = Duration::from_millis(200);
+    opts.in_app_prefixes = vec!["delivery::".into()];
+    let client = sentori::init(opts);
     assert!(client.is_enabled());
     tracing_subscriber::registry()
         .with(sentori::tracing::layer())

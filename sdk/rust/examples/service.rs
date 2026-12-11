@@ -53,11 +53,10 @@ async fn boom() -> &'static str {
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let sentori = sentori::init(sentori::Options {
-        // an example is its own crate, named after the file
-        in_app_prefixes: vec!["service::".into()],
-        ..sentori::options!()
-    });
+    let mut opts = sentori::options!();
+    // an example is its own crate, named after the file
+    opts.in_app_prefixes = vec!["service::".into()];
+    let sentori = sentori::init(opts);
     tracing_subscriber::registry()
         .with(tracing_subscriber::fmt::layer())
         .with(sentori::tracing::layer())

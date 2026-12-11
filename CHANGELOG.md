@@ -1,5 +1,13 @@
 # Sentori CHANGELOG
 
+## 5.6.0
+
+- HTTP monitors can reach private services on the same host or Docker network that the operator lists in `SENTORI_MONITOR_PRIVATE_TARGETS` (CIDRs and hostnames), on any port. Metadata and link-local addresses stay blocked; webhooks and other outbound requests stay public-only; Cloud mode refuses the setting. See [private targets](docs/self-hosting.md#private-targets).
+- Add heartbeat monitors: a service or scheduled job posts `POST /v1/heartbeat/{monitorId}` with a project token every interval, and a window without a check-in counts as a failed check. See [heartbeat monitors](docs/self-hosting.md#heartbeat-monitors).
+- A failing HTTP check whose body is JSON with a `checks` object records the failed dependencies, for example `dependency:postgres`. See [readiness bodies](docs/self-hosting.md#readiness-bodies).
+- A monitor going down opens a `MonitorDown` issue in its project (service `sentori-monitors`); recovery resolves it and the next outage reopens it. See [outages as issues](docs/self-hosting.md#outages-as-issues).
+- Rust SDK 0.2.0: check in to a heartbeat monitor from the background thread (`SENTORI_HEARTBEAT_MONITOR`, `Options::heartbeat`) or once from a scheduled job (`Client::heartbeat`). `Options` is now `#[non_exhaustive]`: build it with `options!()`, `Options::from_env` or `Options::default()` and assign fields instead of using a struct literal. See [`sdk/rust`](sdk/rust/README.md).
+
 ## 5.5.0
 
 - Accept events from backend services with `platform: "server"`. Each event names its service in `payload.service.name`; each service becomes one app of the project, its errors never share an issue with another service, and a 5xx response reported without an underlying error groups per method, route and status. Request summaries (`http.server` traces, one per route per minute) appear under a new Services tab in Instruments. See [server-side services](docs/protocol.md#server-side-services).

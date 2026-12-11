@@ -1,9 +1,10 @@
-"""The Rust SDK's example service reporting to a real server: errors, 5xx, a panic and request summaries."""
+"""The Rust SDK's example service reporting to a real server: errors, 5xx, a panic, request summaries and heartbeat check-ins."""
 import os
 import signal
 import subprocess
 import urllib.error
 import urllib.request
+import uuid
 
 
 def run(*, base, owner, sql, password, client, request):
@@ -17,7 +18,13 @@ def run(*, base, owner, sql, password, client, request):
     def scalar(query):
         return sql(query.replace(':project', f"'{project}'"))
 
-    env = {**os.environ, 'SENTORI_INGEST_URL': base, 'SENTORI_TOKEN': token, 'SENTORI_SERVICE': 'orders-api',
+    beat = str(uuid.uuid4())
+    call(path + '/monitors/commands', 'POST', dict(
+        commandId=str(uuid.uuid4()), id=beat, expectedVersion=0, action='save',
+        configuration=dict(name='orders-api alive', kind='heartbeat', intervalSeconds=60, failureThreshold=1,
+                           enabled=True, heartbeatGraceSeconds=30)))
+
+    env = {**os.environ, 'SENTORI_HEARTBEAT_MONITOR': beat, 'SENTORI_INGEST_URL': base, 'SENTORI_TOKEN': token, 'SENTORI_SERVICE': 'orders-api',
            'SENTORI_RELEASE': '2.0.0', 'SENTORI_ENVIRONMENT': 'staging', 'SENTORI_INSTANCE': 'e2e-1',
            'ADDR': '127.0.0.1:0', 'RUST_LOG': 'warn'}
     service = subprocess.Popen([os.environ['SENTORI_RUST_EXAMPLE']], env=env, stdout=subprocess.PIPE, text=True)
@@ -67,4 +74,8 @@ def run(*, base, owner, sql, password, client, request):
     items = routes[('orders-api', 'GET', '/items/{id}')]
     assert (items['requests'], items['errors5xx']) == (2, 0), items
     assert routes[('orders-api', 'GET', '/upstream')]['errors5xx'] == 1, routes
-    print('PASS rust sdk: errors with their request, one 5xx issue per route, panic with in-app frames, request summaries per route', flush=True)
+    # the service checked in once right after start; a check-in pushes the deadline past the window
+    assert scalar(f"SELECT count(*) FROM monitor_checkins WHERE monitor_id='{beat}'") == '1'
+    assert scalar(f"SELECT last_checkin_at IS NOT NULL AND heartbeat_due_at > now() + interval '60 seconds' "
+                  f"FROM monitors WHERE id='{beat}'") == 't'
+    print('PASS rust sdk: errors with their request, one 5xx issue per route, panic with in-app frames, request summaries per route, heartbeat check-in at start', flush=True)

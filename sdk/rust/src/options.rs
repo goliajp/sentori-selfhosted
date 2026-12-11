@@ -14,6 +14,7 @@ pub enum Level {
 /// With no `ingest_url` or no `token` the client is disabled: every call is a
 /// no-op and no thread is started.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Options {
     /// Base URL of the Sentori server, e.g. `https://sentori.example.com`.
     pub ingest_url: Option<String>,
@@ -45,7 +46,22 @@ pub struct Options {
     pub redact_fields: Vec<String>,
     /// Install the panic hook in [`init`](crate::init).
     pub panic_hook: bool,
+    /// Check in to a heartbeat monitor from the delivery thread.
+    pub heartbeat: Option<Heartbeat>,
 }
+
+/// A periodic check-in to a heartbeat monitor: one right after start, then one
+/// every `interval` (at least 10 seconds).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heartbeat {
+    /// The monitor's id, shown on the Status page.
+    pub monitor_id: String,
+    /// Time between check-ins; keep it at or below the monitor's interval.
+    pub interval: Duration,
+}
+
+/// The server stores at most one check-in per 10 seconds per monitor.
+pub(crate) const MIN_HEARTBEAT: Duration = Duration::from_secs(10);
 
 impl Default for Options {
     fn default() -> Self {
@@ -74,6 +90,7 @@ impl Default for Options {
             .map(String::from)
             .to_vec(),
             panic_hook: true,
+            heartbeat: None,
         }
     }
 }
@@ -97,6 +114,14 @@ impl Options {
             instance: var("SENTORI_INSTANCE").or(defaults.instance.clone()),
             release: var("SENTORI_RELEASE").unwrap_or_else(|| release.to_owned()),
             environment: var("SENTORI_ENVIRONMENT").unwrap_or(defaults.environment.clone()),
+            heartbeat: var("SENTORI_HEARTBEAT_MONITOR").map(|monitor_id| Heartbeat {
+                monitor_id,
+                interval: Duration::from_secs(
+                    var("SENTORI_HEARTBEAT_INTERVAL_SECONDS")
+                        .and_then(|s| s.trim().parse().ok())
+                        .unwrap_or(60),
+                ),
+            }),
             ..defaults
         }
     }

@@ -39,7 +39,8 @@ await withLiveBrowsers('monitors',async({engine,page,origin,out,password,call})=
   await page.route(endpoint,async route=>{keys.push(route.request().postDataJSON().commandId);const response=await route.fetch();assert.equal(response.status(),200);created=(await response.json()).id;await route.abort('failed');});
   await dialog.getByRole('button',{name:'Save',exact:true}).click();await dialog.getByRole('alert').waitFor();assert.equal(await dialog.getByLabel(/^Monitor name/).isDisabled(),true);
   await page.unroute(endpoint);await page.route(endpoint,async route=>{keys.push(route.request().postDataJSON().commandId);await route.continue();});
-  await dialog.getByRole('button',{name:'Retry',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(keys[0],keys[1]);assert.equal((await call(path+'/monitors')).monitors.length,5);await page.unroute(endpoint);
+  await dialog.getByRole('button',{name:'Retry',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(keys[0],keys[1]);assert.equal((await call(path+'/monitors')).monitors.length,6);await page.unroute(endpoint);
+  const beat=(await call(path+'/monitors')).monitors.find(m=>m.kind==='heartbeat');assert.ok(beat);assert.equal(await page.locator(`[data-monitor-id="${beat.id}"] code`).filter({hasText:`/v1/heartbeat/${beat.id}`}).count()>=1,true);assert.equal(await page.locator(`[data-monitor-id="${beat.id}"]`).getByRole('button',{name:'Check now',exact:true}).count(),0);
   const card=page.locator(`[data-monitor-id="${created}"]`);await card.getByRole('button',{name:'Edit monitor',exact:true}).click();await dialog.getByLabel(/^Monitor name/).fill('Keep unsaved draft');
   const m=(await call(path+'/monitors')).monitors.find(m=>m.id===created);
   const configuration={name:'Concurrent change',url:m.url,intervalSeconds:m.intervalSeconds,timeoutSeconds:m.timeoutSeconds,expectedStatus:m.expectedStatus,failureThreshold:m.failureThreshold,enabled:false};

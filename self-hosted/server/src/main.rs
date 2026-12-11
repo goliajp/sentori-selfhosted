@@ -57,6 +57,8 @@ mod jobs;
 mod mailer;
 mod mfa;
 mod mipush;
+mod monitor_issues;
+mod monitor_targets;
 mod monitors;
 mod native_symbolicate;
 mod notification_delivery;
@@ -160,6 +162,11 @@ async fn main() -> anyhow::Result<()> {
     ensure_serving_schema(&pool, command.is_none(), schema).await?;
     sentori_snapshot::reset::ensure_available(&pool).await?;
     let cloud = cloud::configure(&pool).await?;
+    monitor_targets::init().map_err(anyhow::Error::msg)?;
+    anyhow::ensure!(
+        cloud.is_none() || !monitor_targets::monitors().any(),
+        "SENTORI_MONITOR_PRIVATE_TARGETS is not available in Cloud mode"
+    );
 
     // Env-declared owner reconcile (idempotent, declarative).
     if cloud.is_none() {

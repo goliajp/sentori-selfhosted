@@ -2,6 +2,7 @@
 //! Special ranges: <https://www.iana.org/assignments/iana-ipv4-special-registry/>
 //! and <https://www.iana.org/assignments/iana-ipv6-special-registry/> (2026-10-10).
 //! Deliberately excludes special-purpose ranges even where an anycast exception exists.
+use crate::monitor_targets::Targets;
 use reqwest::{Client, Url, header::LOCATION};
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -31,6 +32,11 @@ pub fn public_ip(ip: IpAddr) -> bool {
 }
 
 pub fn parse(value: &str) -> Result<Url, &'static str> {
+    parse_with(value, crate::monitor_targets::none())
+}
+
+/// Like `parse`, also admitting the operator's private targets on any port.
+pub fn parse_with(value: &str, targets: &Targets) -> Result<Url, &'static str> {
     if value.len() > 2048 {
         return Err("invalid_url");
     }
@@ -40,13 +46,20 @@ pub fn parse(value: &str) -> Result<Url, &'static str> {
         || url.password().is_some()
         || url.fragment().is_some()
         || url.host_str().is_none()
-        || !matches!(url.port_or_known_default(), Some(80 | 443))
     {
         return Err("invalid_url");
     }
     let host = url.host_str().ok_or("invalid_url")?;
     let host = host.trim_matches(['[', ']']);
-    if let Ok(ip) = host.parse::<IpAddr>() {
+    let literal = host.parse::<IpAddr>().ok();
+    let private = literal.map_or_else(|| targets.allows_host(host), |ip| targets.allows_ip(ip));
+    if private {
+        return Ok(url);
+    }
+    if !matches!(url.port_or_known_default(), Some(80 | 443)) {
+        return Err("invalid_url");
+    }
+    if let Some(ip) = literal {
         if !public_ip(ip) {
             return Err("non_public_address");
         }
@@ -67,7 +80,7 @@ pub fn parse(value: &str) -> Result<Url, &'static str> {
     Ok(url)
 }
 
-async fn pinned_client(url: &Url) -> Result<Client, &'static str> {
+async fn pinned_client(url: &Url, targets: &Targets) -> Result<Client, &'static str> {
     let host = url
         .host_str()
         .ok_or("invalid_url")?
@@ -78,7 +91,11 @@ async fn pinned_client(url: &Url) -> Result<Client, &'static str> {
         .map_err(|_| "dns_failed")?
         .take(33)
         .collect();
-    if addresses.is_empty() || addresses.len() > 32 || addresses.iter().any(|a| !public_ip(a.ip()))
+    if addresses.is_empty()
+        || addresses.len() > 32
+        || addresses
+            .iter()
+            .any(|a| !public_ip(a.ip()) && !targets.allows_resolved(host, a.ip()))
     {
         return Err("non_public_address");
     }
@@ -99,10 +116,21 @@ async fn pinned_client(url: &Url) -> Result<Client, &'static str> {
 }
 
 pub async fn probe(value: &str, timeout: Duration) -> Result<u16, &'static str> {
+    probe_with(value, timeout, crate::monitor_targets::none())
+        .await
+        .map(|(code, _)| code)
+}
+
+/// The final status code and the body (at most 64 KiB).
+pub async fn probe_with(
+    value: &str,
+    timeout: Duration,
+    targets: &Targets,
+) -> Result<(u16, Vec<u8>), &'static str> {
     tokio::time::timeout(timeout, async {
-        let mut url = parse(value)?;
+        let mut url = parse_with(value, targets)?;
         for hop in 0..=3 {
-            let client = pinned_client(&url).await?;
+            let client = pinned_client(&url, targets).await?;
             let mut response = client
                 .get(url.clone())
                 .send()
@@ -117,7 +145,10 @@ pub async fn probe(value: &str, timeout: Duration) -> Result<u16, &'static str> 
                     .get(LOCATION)
                     .and_then(|h| h.to_str().ok())
                     .ok_or("invalid_redirect")?;
-                let next = parse(url.join(location).map_err(|_| "invalid_redirect")?.as_str())?;
+                let next = parse_with(
+                    url.join(location).map_err(|_| "invalid_redirect")?.as_str(),
+                    targets,
+                )?;
                 if url.scheme() == "https" && next.scheme() != "https" {
                     return Err("insecure_redirect");
                 }
@@ -125,14 +156,14 @@ pub async fn probe(value: &str, timeout: Duration) -> Result<u16, &'static str> 
                 continue;
             }
             let code = response.status().as_u16();
-            let mut size = 0;
+            let mut body = Vec::new();
             while let Some(chunk) = response.chunk().await.map_err(|_| "body_failed")? {
-                size += chunk.len();
-                if size > 65536 {
+                if body.len() + chunk.len() > 65536 {
                     return Err("response_too_large");
                 }
+                body.extend_from_slice(&chunk);
             }
-            return Ok(code);
+            return Ok((code, body));
         }
         Err("too_many_redirects")
     })
@@ -160,10 +191,12 @@ pub async fn post(
             code,
             may_have_sent: false,
         })?;
-        let client = pinned_client(&url).await.map_err(|code| PostFailure {
-            code,
-            may_have_sent: false,
-        })?;
+        let client = pinned_client(&url, crate::monitor_targets::none())
+            .await
+            .map_err(|code| PostFailure {
+                code,
+                may_have_sent: false,
+            })?;
         post_with_client(&client, url, headers, body, read_body).await
     })
     .await;
@@ -280,5 +313,31 @@ mod tests {
             assert!(parse(value).is_err(), "{value}");
         }
         assert!(parse("https://example.com/health?ready=1").is_ok());
+    }
+
+    #[test]
+    fn private_targets_only_when_listed() {
+        let targets = Targets::parse("172.16.0.0/12,insight-push").unwrap_or_default();
+        assert!(parse_with("http://insight-push:8080/readyz", &targets).is_ok());
+        assert!(parse_with("http://172.18.0.4:9000/healthz", &targets).is_ok());
+        assert!(
+            parse_with(
+                "http://insight-push:8080/readyz",
+                crate::monitor_targets::none()
+            )
+            .is_err()
+        );
+        assert!(parse("http://172.18.0.4/healthz").is_err());
+        for value in [
+            "http://169.254.169.254/latest/meta-data",
+            "http://10.0.0.1/",
+            "http://other-host:8080/",
+            "http://user:pass@insight-push:8080/",
+            "file://insight-push/etc/passwd",
+            "http://example.com:8080/",
+        ] {
+            assert!(parse_with(value, &targets).is_err(), "{value}");
+        }
+        assert!(parse_with("https://example.com/health", &targets).is_ok());
     }
 }

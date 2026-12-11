@@ -2515,7 +2515,7 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "sentori"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "backtrace",
@@ -2691,7 +2691,7 @@ dependencies = [
 
 [[package]]
 name = "sentori-server"
-version = "5.5.0"
+version = "5.6.0"
 dependencies = [
  "aes-gcm",
  "anyhow",

@@ -28,7 +28,7 @@ change without notice.
 | `device_token_not_found_or_revoked` | send.rs |
 | `empty_file` | events_attachments.rs |
 | `ingest_failed` | events.rs, events_batch.rs |
-| `internal` | ack.rs, batch.rs, count.rs, deploys.rs, get_preferences.rs, legacy.rs, put_preference.rs, receipt.rs, register_token.rs, revoke_token.rs, send.rs, subscribe_topic.rs, unsubscribe_topic.rs |
+| `internal` | ack.rs, batch.rs, count.rs, deploys.rs, get_preferences.rs, heartbeat.rs, legacy.rs, put_preference.rs, receipt.rs, register_token.rs, revoke_token.rs, send.rs, subscribe_topic.rs, unsubscribe_topic.rs |
 | `invalid_allowed_origin` | web_checks.rs |
 | `invalid_fp_hex` | get_preferences.rs, put_preference.rs |
 | `invalid_kind` | events_attachments.rs, legacy.rs, register_token.rs |
@@ -48,6 +48,7 @@ change without notice.
 | `superadmin_only` | web_checks.rs |
 | `too_large` | events_attachments.rs |
 | `unauthorized` | middleware.rs |
+| `unknown_monitor` | heartbeat.rs |
 | `web_app_not_found` | web_performance.rs |
 | `web_check_capacity` | web_checks.rs |
 | `web_check_concurrency` | web_checks.rs |

@@ -47,6 +47,7 @@ pub const TABLES: &[&str] = &[
     "inbox_preferences",
     "monitors",
     "monitor_samples",
+    "monitor_checkins",
     "monitor_events",
     "monitor_commands",
     "inbox_items",

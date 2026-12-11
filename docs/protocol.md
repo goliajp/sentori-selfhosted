@@ -260,6 +260,26 @@ token auth has no user identity.
 
 Trailing slashes are not significant.
 
+### `POST /v1/heartbeat/{monitorId}`
+Check-in for a heartbeat monitor: a service that the server cannot reach, or a
+scheduled job, posts it every interval. Auth uses the same project token as
+ingest. No body.
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $SENTORI_TOKEN" \
+  https://sentori.example.com/v1/heartbeat/0193f0c2-6a4e-7c1b-9d2e-3f4a5b6c7d8e
+```
+
+- `202 Accepted` `{"accepted": true}` — the check-in counts. Check-ins closer than
+  10 seconds apart are accepted but not stored again.
+- `404 Not Found` `{"error": "unknown_monitor"}` — no enabled heartbeat monitor with
+  this id in the token's project.
+
+A monitor whose interval plus grace period passes without a check-in records a
+failed check (`missed_heartbeat`); after the monitor's failure threshold it is down.
+The next check-in recovers it. Send the check-in at the end of a job, so a job that
+starts but fails is reported as missed.
+
 ### `POST /v1/releases/{release}/artifacts`
 Symbolication artifact upload — the source map, dSYM slice or R8 mapping that turns a
 minified or stripped frame back into source. Needs an **api-scope** token, not the
