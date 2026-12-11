@@ -777,3 +777,29 @@ image. The migration command rejects newer databases. A Helm rollback should
 start the prior application revision without running a migration hook. Verify
 read/write compatibility with the actual previous binary before enabling
 automatic rollback. Snapshot restore retains its own schema checks.
+
+Each published image is checked against the release before it. The previous
+image populates a database, the new image migrates it, and the previous image
+must then start, sign in (including an account with two-step verification),
+accept events and read the new image's events. An `expand` migration may not
+remove, rename or retype anything, make a column required, add a constraint,
+unique index or trigger over existing columns, or rewrite existing values.
+The release check records whether the pair can roll back automatically; a pair
+with a `contract` migration cannot, and only minor releases contain one.
+
+### Automatic upgrades
+
+`self-hosted/docker/updater.yaml` and `deploy/helm/sentori/updater.yaml` declare
+what service-updater needs to upgrade and roll back an instance: `/readyz`
+answers 200, `/api/project` still refuses a request without a token, and
+`sentori-operator check` passes inside the app container. Compose upgrades also
+dump the database with `pg_dump`, check that the dump restores, archive
+`/data/blobs`, and run `sentori-server migrate` with the new image before
+recreating the service. Kubernetes passes the Helm file as the updater chart's
+`spec` value.
+
+`sentori-operator check` is read-only. It prints one JSON line and exits 0 when
+the database is reachable, the migration ledger is compatible with the program
+in this image (the same rule as `/readyz`), and the blob directory is readable;
+otherwise it exits 1. Unlike `healthcheck`, it does not report backup age or
+recovery drills, which an upgrade cannot fix.

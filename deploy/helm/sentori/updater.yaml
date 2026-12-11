@@ -1,0 +1,16 @@
+# Upgrade declaration for service-updater; pass it as the updater chart's
+# `spec` value (`--set-file spec=updater.yaml`).
+service: sentori
+kubernetes:
+  exec_target: statefulset/{release}
+checks:
+  http:
+    - url: http://{release}.{namespace}.svc:8080/readyz
+    - url: http://{release}.{namespace}.svc:8080/api/project
+      status: 401
+  commands:
+    - service: sentori
+      command: [sentori-operator, check]
+  start_timeout: 10m
+  window: 10m
+  interval: 30s
