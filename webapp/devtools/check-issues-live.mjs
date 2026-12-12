@@ -92,7 +92,7 @@ await withLiveBrowsers('issues',async({engine,browser,context,page,origin,out,pa
     await visit(detail);await page.locator('[data-event-id]').waitFor();await checkDetail(locale,theme,width);
     results.push({engine,locale,theme,width,name:'empty-queue',metrics});writeFileSync(out+'results.json',JSON.stringify({results},null,2));
   }
-  const locales=process.env.VIS_TEST_WORKFLOW_ONLY?[]:process.env.VIS_TEST_QUICK?['en']:['zh','ja','en'];
+  const locales=process.env.VIS_TEST_QUICK?['en']:['zh','ja','en'];
   const widths=process.env.VIS_TEST_QUICK?[320,1440]:[320,768,1440,3840];
   for(const locale of locales)for(const theme of ['light','dark'])for(const width of widths){
     await page.evaluate(({locale,theme})=>{localStorage.setItem('sentori_locale',locale);localStorage.setItem('sentori-theme',theme);},{locale,theme});
@@ -217,4 +217,5 @@ await withLiveBrowsers('issues',async({engine,browser,context,page,origin,out,pa
   await page.waitForFunction(()=>!document.querySelector('dialog[open]'));assert.ok(!(await call(`/admin/api/projects/${project.id}/releases`)).releases.some(row=>row.id===release.id));
   console.log('PASS',engine,'pagination, search/back URL, partial bulk failure, assignee/note, raw evidence, replay rotation, foreign event guard, real upload retry and retro-symbolication, wireframe event clock, delete confirmation');
 });
+assert.ok(results.length>0,'no layouts were checked');
 console.log(`PASS ${results.length} issue and release layouts`);

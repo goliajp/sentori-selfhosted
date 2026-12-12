@@ -61,6 +61,8 @@ pub struct AppState {
     /// how many events were stored; only this can say how many were
     /// turned away, because those are never stored.
     pub ingest_counters: std::sync::Arc<crate::ingest_metrics::IngestCounters>,
+    /// Open minutes of `http.server` summaries built from OTLP server spans.
+    pub server_summaries: std::sync::Arc<crate::handlers::sdk::otlp::summaries::Summaries>,
 }
 
 impl AppState {
@@ -82,6 +84,7 @@ impl AppState {
             mailer: crate::mailer::Mailer::from_env(),
             push_tokens: sentori_push_provider::DeviceTokenStore::new(pool_for_push),
             ingest_counters: std::sync::Arc::new(crate::ingest_metrics::IngestCounters::default()),
+            server_summaries: std::sync::Arc::default(),
         }
     }
 }

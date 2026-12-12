@@ -293,72 +293,17 @@ pub async fn handle(
     let mut accepted = 0usize;
     let mut filtered = 0usize;
     for wire in envelope.events {
-        let project = state
-            .ingest_policy
-            .project(&ctx, &wire.release, &wire.payload);
-        if state
-            .ingest_policy
-            .filtered(project, wire.kind, wire.name.as_deref())
-        {
-            filtered += 1;
-            outcomes.push(json!({"filtered":true, "reason":"retired_trace"}));
-            continue;
-        }
-        match prepare(&state, project, wire).await {
-            Ok(ev) => {
-                let tick_kind = ev.kind.as_db_str().to_string();
-                let tick = crate::state::RecentEventTick {
-                    project_id: project,
-                    issue_id: uuid::Uuid::nil(),
-                    event_id: ev.id,
-                    kind: tick_kind,
-                    release: ev.release.clone(),
-                    environment: ev.environment.clone(),
-                    platform: ev.platform.clone(),
-                    timestamp: ev.occurred_at,
-                };
-                match pipeline::ingest(&state.pool, ev, state.cloud.is_some()).await {
-                    Ok(o) => {
-                        if let Err(error) = state
-                            .ingest_policy
-                            .reconcile_attachments(&state.pool, &ctx, o.event_id, project)
-                            .await
-                        {
-                            warn!(%error, "routed attachment reconciliation failed");
-                            outcomes.push(json!({"error":"ingest_failed"}));
-                            continue;
-                        }
-                        accepted += 1;
-                        state.ingest_counters.accepted();
-                        let _ = state.events_bus.send(crate::state::RecentEventTick {
-                            issue_id: o.issue_id,
-                            ..tick
-                        });
-                        outcomes.push(json!({
-                            "eventId": o.event_id,
-                            "issueId": o.issue_id,
-                            "isNewIssue": o.is_new_issue,
-                            "regressed": o.regressed,
-                        }));
-                    }
-                    Err(pipeline::IngestError::Quota(error)) => {
-                        state.ingest_counters.rejected();
-                        outcomes.push(error.reply().1.0);
-                    }
-                    Err(pipeline::IngestError::Invalid(msg)) => {
-                        state.ingest_counters.rejected();
-                        outcomes.push(json!({ "error": "invalid_payload", "detail": msg }));
-                    }
-                    Err(e) => {
-                        state.ingest_counters.failed();
-                        warn!(project_id = %ctx.project_id, error = %e, "batch ingest item failed");
-                        outcomes.push(json!({ "error": "ingest_failed" }));
-                    }
-                }
+        match ingest_one(&state, &ctx, wire).await {
+            Outcome::Accepted(value) => {
+                accepted += 1;
+                outcomes.push(value);
             }
-            Err(msg) => {
-                state.ingest_counters.rejected();
-                outcomes.push(json!({ "error": "invalid_payload", "detail": msg }));
+            Outcome::Filtered(value) => {
+                filtered += 1;
+                outcomes.push(value);
+            }
+            Outcome::Refused(value) | Outcome::Throttled(value) | Outcome::Failed(value) => {
+                outcomes.push(value);
             }
         }
     }
@@ -371,4 +316,83 @@ pub async fn handle(
             "outcomes": outcomes,
         })),
     )
+}
+
+/// What happened to one event of a batch, with the body the SDK reads.
+pub enum Outcome {
+    Accepted(Value),
+    Filtered(Value),
+    /// The event can never be stored as sent.
+    Refused(Value),
+    /// The project's allowance is used up.
+    Throttled(Value),
+    /// Storage failed; the same event may succeed later.
+    Failed(Value),
+}
+
+/// The per-event ingest step shared by `/v1/events:batch` and the OTLP intake,
+/// so both apply the same policy, validation, grouping and counters.
+pub async fn ingest_one(state: &Arc<AppState>, ctx: &IngestContext, wire: WireEvent) -> Outcome {
+    let project = state
+        .ingest_policy
+        .project(ctx, &wire.release, &wire.payload);
+    if state
+        .ingest_policy
+        .filtered(project, wire.kind, wire.name.as_deref())
+    {
+        return Outcome::Filtered(json!({"filtered":true, "reason":"retired_trace"}));
+    }
+    let ev = match prepare(state, project, wire).await {
+        Ok(ev) => ev,
+        Err(msg) => {
+            state.ingest_counters.rejected();
+            return Outcome::Refused(json!({ "error": "invalid_payload", "detail": msg }));
+        }
+    };
+    let tick = crate::state::RecentEventTick {
+        project_id: project,
+        issue_id: uuid::Uuid::nil(),
+        event_id: ev.id,
+        kind: ev.kind.as_db_str().to_string(),
+        release: ev.release.clone(),
+        environment: ev.environment.clone(),
+        platform: ev.platform.clone(),
+        timestamp: ev.occurred_at,
+    };
+    match pipeline::ingest(&state.pool, ev, state.cloud.is_some()).await {
+        Ok(o) => {
+            if let Err(error) = state
+                .ingest_policy
+                .reconcile_attachments(&state.pool, ctx, o.event_id, project)
+                .await
+            {
+                warn!(%error, "routed attachment reconciliation failed");
+                return Outcome::Failed(json!({"error":"ingest_failed"}));
+            }
+            state.ingest_counters.accepted();
+            let _ = state.events_bus.send(crate::state::RecentEventTick {
+                issue_id: o.issue_id,
+                ..tick
+            });
+            Outcome::Accepted(json!({
+                "eventId": o.event_id,
+                "issueId": o.issue_id,
+                "isNewIssue": o.is_new_issue,
+                "regressed": o.regressed,
+            }))
+        }
+        Err(pipeline::IngestError::Quota(error)) => {
+            state.ingest_counters.rejected();
+            Outcome::Throttled(error.reply().1.0)
+        }
+        Err(pipeline::IngestError::Invalid(msg)) => {
+            state.ingest_counters.rejected();
+            Outcome::Refused(json!({ "error": "invalid_payload", "detail": msg }))
+        }
+        Err(e) => {
+            state.ingest_counters.failed();
+            warn!(project_id = %ctx.project_id, error = %e, "batch ingest item failed");
+            Outcome::Failed(json!({ "error": "ingest_failed" }))
+        }
+    }
 }

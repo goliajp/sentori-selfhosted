@@ -9,7 +9,7 @@ await withLiveBrowsers('push',async({engine,page,origin,out,password,call})=>{
   const goto=async(tab=0)=>{await page.goto(url);await page.waitForLoadState('networkidle');await page.locator('.push-page').getByRole('tab').nth(tab).click();await page.waitForFunction(()=>document.querySelector('.push-page')&&!document.querySelector('.push-page [role=status]'));await page.evaluate(()=>document.fonts.ready);await page.waitForLoadState('networkidle');};
   const tab=async(n)=>{await page.locator('.push-page').getByRole('tab').nth(n).click();await page.waitForFunction(section=>document.querySelector('.push-page')?.dataset.pushSection===section,['delivery','audience','devices','credentials','integrate'][n]);await page.waitForFunction(()=>!document.querySelector('.push-page [role=status]'));await page.evaluate(()=>document.fonts.ready);await page.waitForLoadState('networkidle');};
   const dialog=page.getByRole('dialog');
-  for(const locale of (process.env.VIS_TEST_WORKFLOW_ONLY?[]:['zh','ja','en']))for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
+  for(const locale of ['zh','ja','en'])for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
     await page.goto(url);await page.waitForLoadState('networkidle');await page.evaluate(({locale,theme})=>{localStorage.setItem('sentori_locale',locale);localStorage.setItem('sentori-theme',theme);},{locale,theme});await page.setViewportSize({width,height:1100});await goto();
     for(const [name,index,open] of [['delivery',0],['audience',1],['devices',2],['credentials',3],['integrate',4],['test-dialog',0,'test'],['credential-editor',3,'credential'],['send-detail',0,'detail']]){
       await tab(index);
@@ -57,4 +57,5 @@ await withLiveBrowsers('push',async({engine,page,origin,out,password,call})=>{
   await tab(0);const listRoute='**'+path+'/sends?*';await page.route(listRoute,route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"fixture_failure"}'}));await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('button',{name:'Browser reviewed send',exact:true}).count(),0);await page.unroute(listRoute);
   console.log('PASS',engine,'staged encrypted upload, immutable command replay, explicit activation, reviewed device and audience send, uncertain retry, device revocation, scoped pagination, failed reads');
 });
+assert.ok(results.length>0,'no layouts were checked');
 console.log('PASS',results.length,'push layouts');

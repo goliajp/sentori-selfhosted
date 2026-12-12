@@ -99,7 +99,9 @@ A backend App registered earlier with platform `javascript` keeps working; its
 events stay under that App.
 
 The Rust crate [`sentori`](../sdk/rust/README.md) implements this contract for
-`tracing`, panics and axum. Other runtimes can send the same events directly.
+`tracing`, panics and axum. Other runtimes can send the same events directly, or
+send OpenTelemetry logs and traces to the OTLP intake; see
+[Backends without a Sentori SDK](getting-started/backends.md).
 
 Send this to `POST /v1/events:batch` with `Content-Type: application/json` and
 `Authorization: Bearer <ingest-token>`. Replace the sample ID for every new
@@ -110,7 +112,7 @@ promise of advance notifications through a subscription service.
 
 ## Design principles
 
-This protocol is intentionally **without legacy**. It does not maintain compatibility with Sentry, OpenTelemetry, or any other prior system. Notable choices:
+This protocol is intentionally **without legacy**. It does not maintain compatibility with Sentry, OpenTelemetry, or any other prior system. The wire format is not OTLP; the OTLP intake below translates OpenTelemetry logs and traces into this format at the edge. Notable choices:
 
 - **camelCase** field names on the wire (idiomatic for JS/Swift/Kotlin clients; Rust server uses `serde rename_all = "camelCase"`).
 - **Full words, never abbreviations** — `timestamp` not `ts`, `message` not `msg`, `function` not `fn`.
@@ -279,6 +281,17 @@ A monitor whose interval plus grace period passes without a check-in records a
 failed check (`missed_heartbeat`); after the monitor's failure threshold it is down.
 The next check-in recovers it. Send the check-in at the end of a job, so a job that
 starts but fails is reported as missed.
+
+### `POST /v1/otlp/v1/logs` · `POST /v1/otlp/v1/traces`
+
+OTLP/HTTP intake for services instrumented with OpenTelemetry, with the same
+ingest token. Bodies are `application/x-protobuf` or `application/json`, gzip or
+uncompressed, up to 4 MiB decompressed and 1,000 records. ERROR and WARN log
+records, span events named `exception` and SERVER spans are translated into
+`server` events and per-minute `http.server` summaries; everything else is
+accepted and dropped. The answer is an OTLP export response in the request's
+encoding, with `partialSuccess` when records were rejected. The mapping is in
+[Backends without a Sentori SDK](getting-started/backends.md#opentelemetry-otlphttp).
 
 ### `POST /v1/releases/{release}/artifacts`
 Symbolication artifact upload — the source map, dSYM slice or R8 mapping that turns a

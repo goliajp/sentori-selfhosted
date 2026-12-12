@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Sentori",
-    "version": "5.6.0",
+    "version": "5.7.0",
     "summary": "Self-hosted crash and error reporting for mobile apps.",
     "description": "Its own wire protocol — not Sentry-compatible, and there is no DSN. Generated from the router by scripts/gen-openapi.mjs; the path list cannot drift from the server."
   },
@@ -2181,6 +2181,38 @@
     "/v1/heartbeat/{monitor_id}": {
       "post": {
         "summary": "POST /v1/heartbeat/{monitor_id}",
+        "description": "Listed for completeness; request and response shapes are in docs/protocol.md.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/protocol.md"
+          }
+        }
+      }
+    },
+    "/v1/otlp/v1/logs": {
+      "post": {
+        "summary": "POST /v1/otlp/v1/logs",
+        "description": "Listed for completeness; request and response shapes are in docs/protocol.md.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/protocol.md"
+          }
+        }
+      }
+    },
+    "/v1/otlp/v1/traces": {
+      "post": {
+        "summary": "POST /v1/otlp/v1/traces",
         "description": "Listed for completeness; request and response shapes are in docs/protocol.md.",
         "security": [
           {

@@ -9,7 +9,7 @@ await withLiveBrowsers('jobs',async({engine,page,origin,out,password,call})=>{
   const path=`/admin/api/projects/${project.id}`,jobsPath=path+`/jobs?releaseId=${release.id}&limit=10`;
   const releaseUrl=origin+`/releases?project=${project.id}&detail=${release.id}`;
   await page.goto(releaseUrl);await page.locator('.release-detail [role=tab]').nth(1).click();await page.locator('[data-job-id]').first().waitFor();
-  for(const locale of (process.env.VIS_TEST_WORKFLOW_ONLY?[]:['zh','ja','en']))for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
+  for(const locale of ['zh','ja','en'])for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
     await page.evaluate(({locale,theme})=>{localStorage.setItem('sentori_locale',locale);localStorage.setItem('sentori-theme',theme);},{locale,theme});
     await page.setViewportSize({width,height:1100});await page.goto(releaseUrl);await page.locator('.release-detail [role=tab]').nth(1).click();await page.locator('[data-job-id]').first().waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,`${engine}/${locale}/${theme}/${width}`);
@@ -44,4 +44,5 @@ await withLiveBrowsers('jobs',async({engine,page,origin,out,password,call})=>{
   await page.unroute('**'+jobsPath);await page.getByRole('button',{name:'Refresh jobs',exact:true}).click();await page.locator('[data-job-id]').first().waitFor();assert.equal(await page.locator('[data-job-id]').count(),3);
   console.log('PASS',engine,'cancel failure/retry, durable response-loss idempotency, completion polling and failed reads');
 });
+assert.ok(results.length>0,'no layouts were checked');
 console.log('PASS',results.length,'job layouts');

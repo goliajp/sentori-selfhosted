@@ -8,7 +8,7 @@ await withLiveBrowsers('tasks',async({engine,page,origin,out,password,call})=>{
   const path=`/admin/api/projects/${project.id}/tasks`,url=origin+`/tasks?project=${project.id}`;
   const initial=await call(path),task=initial.tasks[0];assert.equal(initial.total,55);
   await page.goto(url);await page.locator('[data-task-id]').first().waitFor();
-  for(const locale of (process.env.VIS_TEST_WORKFLOW_ONLY?[]:['zh','ja','en']))for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
+  for(const locale of ['zh','ja','en'])for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
     await page.evaluate(({locale,theme})=>{localStorage.setItem('sentori_locale',locale);localStorage.setItem('sentori-theme',theme);},{locale,theme});
     await page.setViewportSize({width,height:1100});
     for(const [name,href,ready] of [['list',url,'[data-task-id]'],['board',url+'&view=board','[data-task-id]'],['detail',url+'&id='+task.id,'.team-stage-track'],['inbox',origin+'/inbox?filter=all','[data-inbox-id]']]){
@@ -63,4 +63,5 @@ await withLiveBrowsers('tasks',async({engine,page,origin,out,password,call})=>{
   await page.getByRole('button',{name:'Notification preferences',exact:true}).click();await dialog.getByLabel('Mentions',{exact:true}).uncheck();await dialog.getByRole('button',{name:'Save',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal((await call('/admin/api/inbox-preferences')).mentions,false);
   console.log('PASS',engine,'task pagination, response-loss recovery, workflow, conflicts, failed reads, inbox actions and preferences');
 });
+assert.ok(results.length>0,'no layouts were checked');
 console.log('PASS',results.length,'task/inbox layouts');

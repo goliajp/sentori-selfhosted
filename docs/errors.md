@@ -27,13 +27,14 @@ change without notice.
 | `device_token_not_found` | subscribe_topic.rs |
 | `device_token_not_found_or_revoked` | send.rs |
 | `empty_file` | events_attachments.rs |
-| `ingest_failed` | events.rs, events_batch.rs |
+| `ingest_failed` | events.rs, events_batch.rs, mod.rs |
 | `internal` | ack.rs, batch.rs, count.rs, deploys.rs, get_preferences.rs, heartbeat.rs, legacy.rs, put_preference.rs, receipt.rs, register_token.rs, revoke_token.rs, send.rs, subscribe_topic.rs, unsubscribe_topic.rs |
 | `invalid_allowed_origin` | web_checks.rs |
 | `invalid_fp_hex` | get_preferences.rs, put_preference.rs |
 | `invalid_kind` | events_attachments.rs, legacy.rs, register_token.rs |
 | `invalid_lab_budget` | web_checks.rs |
 | `invalid_multipart` | events_attachments.rs |
+| `invalid_otlp` | mod.rs |
 | `invalid_payload` | events.rs, events_batch.rs, events_validate.rs |
 | `invalid_public_url` | web_checks.rs |
 | `invalid_runner_token` | web_checks.rs |
@@ -44,11 +45,14 @@ change without notice.
 | `invalid_web_observation` | web_performance.rs |
 | `invalid_web_result` | web_checks.rs |
 | `project_unavailable` | web_checks.rs |
+| `quota_exhausted` | mod.rs |
 | `send_not_found` | batch.rs |
 | `superadmin_only` | web_checks.rs |
 | `too_large` | events_attachments.rs |
+| `too_many_records` | mod.rs |
 | `unauthorized` | middleware.rs |
 | `unknown_monitor` | heartbeat.rs |
+| `unsupported_media_type` | mod.rs |
 | `web_app_not_found` | web_performance.rs |
 | `web_check_capacity` | web_checks.rs |
 | `web_check_concurrency` | web_checks.rs |

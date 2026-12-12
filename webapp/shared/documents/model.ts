@@ -76,6 +76,7 @@ export const SECTIONS: { key: string; slugs: string[] }[] = [
       'getting-started/react-native',
       'getting-started/web',
       'getting-started/weapp',
+      'getting-started/backends',
       'dashboard',
     ],
   },
