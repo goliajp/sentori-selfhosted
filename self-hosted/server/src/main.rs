@@ -314,6 +314,7 @@ async fn start_workers(state: &Arc<AppState>) -> anyhow::Result<()> {
             .fetch_one(pool)
             .await?;
     cloud_quota::spawn(Arc::clone(state), operating_mode == "normal");
+    handlers::sdk::otlp::summaries::spawn(Arc::clone(state));
     if operating_mode == "normal" {
         let token_cache = std::sync::Arc::new(token_cache::TokenCache::new());
         instance_operations::spawn(Arc::clone(state));

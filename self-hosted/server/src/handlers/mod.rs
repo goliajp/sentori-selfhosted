@@ -12,15 +12,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Json;
 use axum::Router;
-use axum::extract::State;
 use axum::http::{HeaderName, Method, StatusCode, header};
 use axum::middleware as axum_middleware;
-use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post};
 use sentori_ingest_token::{TokenStore, bearer_middleware};
-use serde_json::json;
 
 use crate::session_mw::session_middleware;
 use crate::state::AppState;
@@ -51,13 +47,14 @@ mod issue_watch;
 mod issue_watch_tests;
 mod issues;
 mod jobs;
+mod limits;
 mod metrics_prom;
 mod monitors;
 mod notify_admin;
 mod panic_response;
 mod project_transfers;
 mod projects;
-mod sdk;
+pub(crate) mod sdk;
 mod server_routes;
 mod sessions;
 mod system;
@@ -72,70 +69,6 @@ mod web_performance;
 ///
 /// The canonical request source comes from the shared trusted-proxy middleware.
 /// Socket-less router tests have no source and are admitted here.
-async fn auth_rate_limit_mw(
-    State(state): State<Arc<AppState>>,
-    req: axum::extract::Request,
-    next: axum_middleware::Next,
-) -> axum::response::Response {
-    let admitted = crate::client_ip::client_ip(req.headers()).is_none_or(|ip| {
-        state
-            .auth_rate_limit
-            .admit(crate::rate_limit::ip_to_key(&ip))
-    });
-
-    if admitted {
-        return next.run(req).await;
-    }
-    if matches!(req.uri().path(), "/auth/login" | "/auth/login/mfa") {
-        crate::audit::auth_attempt(&state.pool, None, "auth.login_failed", "", "rate_limited")
-            .await;
-    }
-    (
-        StatusCode::TOO_MANY_REQUESTS,
-        Json(json!({
-            "error": "rate_limited",
-            "hint": "too many attempts from this address; wait and try again",
-        })),
-    )
-        .into_response()
-}
-
-/// Refuse a token that is flooding the ingest surface.
-///
-/// A public token is compiled into the customer's app, so the rate a
-/// single credential can drive is not bounded by anything the customer
-/// controls. Without this, someone holding a copy of the app can spend
-/// that workspace's monthly quota in minutes and leave the customer's
-/// monitoring blind — the outage they bought Sentori to see.
-///
-/// 429 with `retryAfterMs`, which is what the SDKs already back off
-/// on. Deliberately not 402: that means the month's quota is spent and
-/// the SDKs drop the batch, which is the wrong answer for a burst that
-/// will be fine a second from now.
-async fn rate_limit_mw(
-    State(state): State<Arc<AppState>>,
-    req: axum::extract::Request,
-    next: axum_middleware::Next,
-) -> axum::response::Response {
-    let admitted = req
-        .extensions()
-        .get::<sentori_ingest_token::IngestContext>()
-        .is_none_or(|ctx| state.rate_limit.admit(ctx.token_id));
-
-    if admitted {
-        return next.run(req).await;
-    }
-    state.ingest_counters.rate_limited();
-    (
-        StatusCode::TOO_MANY_REQUESTS,
-        Json(json!({
-            "error": "rate_limited",
-            "retryAfterMs": 1000,
-        })),
-    )
-        .into_response()
-}
-
 pub fn metrics_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/metrics", get(metrics_prom::handle))
@@ -193,6 +126,15 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/v1/deploys", post(sdk::deploys::handle))
         .route("/v1/heartbeat/{monitor_id}", post(sdk::heartbeat::handle))
+        .route(
+            "/v1/otlp/v1/logs",
+            post(sdk::otlp::logs).layer(axum::extract::DefaultBodyLimit::max(sdk::otlp::MAX_BODY)),
+        )
+        .route(
+            "/v1/otlp/v1/traces",
+            post(sdk::otlp::traces)
+                .layer(axum::extract::DefaultBodyLimit::max(sdk::otlp::MAX_BODY)),
+        )
         .route(
             "/v1/releases/{release}/artifacts",
             // Sourcemaps/dSYMs run tens of MB; axum's 2 MB default
@@ -279,11 +221,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         // 2 MB cap on `/v1/events:batch` is a cap on the decompressed
         // bytes, not on the compressed ones, which is the direction
         // that matters.
-        //
-        // Ingest does not compress its own requests yet. The server
-        // has to accept gzip before any SDK sends it, or the first
-        // client to try talks to a fleet of servers that answer 400 —
-        // so this lands first and on purpose.
+        // The Rust SDK and OTLP exporters send gzip.
         .layer(axum_middleware::from_fn_with_state(
             state.clone(),
             crate::cloud_quota::admission,
@@ -298,7 +236,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         // rejected earlier and more cheaply.
         .layer(axum_middleware::from_fn_with_state(
             state.clone(),
-            rate_limit_mw,
+            limits::rate_limit_mw,
         ))
         .layer(axum_middleware::from_fn_with_state(
             token_store,
@@ -457,7 +395,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/admin/api/instance/reset/prepare",
             post(instance_reset::prepare).layer(axum_middleware::from_fn_with_state(
                 state.clone(),
-                auth_rate_limit_mw,
+                limits::auth_rate_limit_mw,
             )),
         )
         .route("/admin/api/instance/initialize", post(instance::initialize))
@@ -676,7 +614,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/auth/reset-password", post(auth_reset::reset_password))
         .layer(axum_middleware::from_fn_with_state(
             state.clone(),
-            auth_rate_limit_mw,
+            limits::auth_rate_limit_mw,
         ))
         .with_state(state.clone());
 

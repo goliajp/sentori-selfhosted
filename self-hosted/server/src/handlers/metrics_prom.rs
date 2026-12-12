@@ -166,6 +166,16 @@ pub async fn handle(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     out.push_str(&state.ingest_counters.unknown_platform_total().to_string());
     out.push('\n');
 
+    // OTLP server spans left out of the per-minute summaries because too many
+    // routes were open in one minute.
+    out.push_str(
+        "# HELP sentori_otlp_summary_samples_dropped_total OTLP server spans not counted into a request summary.\n",
+    );
+    out.push_str("# TYPE sentori_otlp_summary_samples_dropped_total counter\n");
+    out.push_str("sentori_otlp_summary_samples_dropped_total ");
+    out.push_str(&state.server_summaries.dropped().to_string());
+    out.push('\n');
+
     let mut headers = HeaderMap::new();
     headers.insert(
         "content-type",

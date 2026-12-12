@@ -1,5 +1,10 @@
 # Sentori CHANGELOG
 
+## 5.7.0
+
+- Accept OpenTelemetry logs and traces over OTLP/HTTP at `POST /v1/otlp/v1/logs` and `POST /v1/otlp/v1/traces`, with a project token, in protobuf or JSON. ERROR and WARN log records and `exception` span events become `server` errors and warnings, and SERVER spans are counted into the per-minute `http.server` request summaries; other telemetry is accepted and dropped. Java, Python, Node.js and Go stack traces are read into frames. See [backends without a Sentori SDK](docs/getting-started/backends.md).
+- Add a guide for reporting from backends without a Sentori SDK over plain HTTP, with curl, Node, Python, Go and Java examples. See [backends without a Sentori SDK](docs/getting-started/backends.md).
+
 ## 5.6.0
 
 - HTTP monitors can reach private services on the same host or Docker network that the operator lists in `SENTORI_MONITOR_PRIVATE_TARGETS` (CIDRs and hostnames), on any port. Metadata and link-local addresses stay blocked; webhooks and other outbound requests stay public-only; Cloud mode refuses the setting. See [private targets](docs/self-hosting.md#private-targets).

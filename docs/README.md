@@ -23,7 +23,8 @@ app it watches.
 2. Your runtime:
    [React Native](getting-started/react-native.md) ·
    [browser](getting-started/web.md) ·
-   [WeChat mini program](getting-started/weapp.md)
+   [WeChat mini program](getting-started/weapp.md) ·
+   [backend services](getting-started/backends.md)
 3. [Protocol](protocol.md) — the wire schema, batching, token format,
    sourcemap upload, cross-origin requests.
 4. [Error reference](errors.md) — every code this server sends,

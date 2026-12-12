@@ -10,7 +10,7 @@ await withLiveBrowsers('monitors',async({engine,page,origin,out,password,call})=
   await call('/auth/login',{email:'owner@example.test',password});
   const project=(await call('/admin/api/projects')).projects.find(p=>p.name==='Monitors browser '+engine);assert.ok(project);
   const path=`/admin/api/projects/${project.id}`,statusUrl=origin+`/status?project=${project.id}`,integrationsUrl=origin+`/integrations?project=${project.id}`;
-  for(const locale of (process.env.VIS_TEST_WORKFLOW_ONLY?[]:['zh','ja','en']))for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
+  for(const locale of ['zh','ja','en'])for(const theme of ['light','dark'])for(const width of [320,768,1440,3840]){
     await visit(statusUrl);await page.locator('[data-monitor-id]').first().waitFor();
     await page.evaluate(({locale,theme})=>{localStorage.setItem('sentori_locale',locale);localStorage.setItem('sentori-theme',theme);},{locale,theme});
     await page.setViewportSize({width,height:1100});
@@ -66,4 +66,5 @@ await withLiveBrowsers('monitors',async({engine,page,origin,out,password,call})=
   const uncertain=page.locator('[data-delivery-id]').filter({has:page.getByText('Outcome uncertain',{exact:true})});await uncertain.getByRole('button',{name:'Retry',exact:true}).click();assert.equal(await dialog.getByRole('button',{name:'Retry',exact:true}).isDisabled(),true);await dialog.getByLabel('I checked the destination and accept that retrying may create a duplicate.',{exact:true}).check();assert.equal(await dialog.getByRole('button',{name:'Retry',exact:true}).isDisabled(),false);await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
   console.log('PASS',engine,'monitor save/replay/conflict/delete, failed reads, incident link, credential retention, durable test-send replay and uncertain retry acknowledgement');
 });
+assert.ok(results.length>0,'no layouts were checked');
 console.log('PASS',results.length,'monitor/integration layouts');
